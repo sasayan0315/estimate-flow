@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CircleCheck, ShieldAlert, TriangleAlert } from "lucide-react";
+import { RouteStepper } from "@/components/estimate/route-stepper";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,11 +13,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { api, ApiError } from "@/lib/api";
 import { pct, yen } from "@/lib/format";
-import type { Totals, Violation } from "@/lib/types";
+import type { ApprovalRoute, Line, Totals, Violation } from "@/lib/types";
 
 /** 承認申請。業務ルールに触れるときだけ、例外承認の理由を必須にする。 */
 export function SubmitDialog({
+  estimateId,
+  lines,
   totals,
   violations,
   warnings,
@@ -24,6 +28,9 @@ export function SubmitDialog({
   onClose,
   onSubmit,
 }: {
+  estimateId: string;
+  /** 未保存の変更を含む、これから申請する明細 */
+  lines: Line[];
   totals: Totals;
   violations: Violation[];
   warnings: string[];
@@ -36,6 +43,19 @@ export function SubmitDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const required = violations.length > 0;
+  const [route, setRoute] = useState<ApprovalRoute | string | null>(null);
+
+  // ルートの決め方はサーバーだけが持つ。開いたときの明細で計算してもらう。
+  useEffect(() => {
+    let alive = true;
+    api.previewRoute(estimateId, lines).then(
+      (r) => alive && setRoute(r.route),
+      (e) => alive && setRoute((e as ApiError).message),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [estimateId, lines]);
 
   async function submit() {
     if (required && !reason.trim()) {
@@ -112,6 +132,21 @@ export function SubmitDialog({
             業務ルールの確認が済みました。このまま申請できます。
           </p>
         )}
+        <section aria-label="この見積の承認ルート" className="rounded-lg border bg-slate-50 p-3">
+          <h3 className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 font-semibold">
+            この見積の承認ルート
+            {required && <span className="text-xs text-warn">例外ルール該当のため、事業部長の承認が追加されます</span>}
+          </h3>
+          {route === null ? (
+            <p role="status" className="py-3 text-center text-xs text-muted-foreground">
+              ルートを確認しています
+            </p>
+          ) : typeof route === "string" ? (
+            <p className="text-xs text-destructive">承認ルートを表示できません。{route}</p>
+          ) : (
+            <RouteStepper route={route} />
+          )}
+        </section>
         {warnings.map((w) => (
           <p key={w} className="-mt-1 flex items-center gap-1.5 text-[12.5px] text-warn">
             <TriangleAlert className="size-3.5 flex-none" />

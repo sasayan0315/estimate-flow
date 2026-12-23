@@ -18,8 +18,9 @@ const MAX_TEXT = 120;
 export const STATUS_LABEL: Record<Status, string> = {
   draft: "作成中",
   ai_draft: "AI下書き",
-  pending: "承認待ち",
-  submitted: "提出済",
+  pending_approval: "承認待ち",
+  approved: "承認済",
+  sent_to_customer: "顧客提出済",
 };
 export const SOURCE_LABEL: Record<SourceKind, string> = {
   ai: "PDF資料",
@@ -28,7 +29,10 @@ export const SOURCE_LABEL: Record<SourceKind, string> = {
   manual: "手入力",
 };
 
-export const isLocked = (s: Status) => s === "pending" || s === "submitted";
+/** 業務が進む順。一覧のタブと選択肢の並びに使う。 */
+export const STATUSES = Object.keys(STATUS_LABEL) as Status[];
+
+export const isLocked = (s: Status) => s !== "draft" && s !== "ai_draft";
 
 export const amountOf = (l: Line) => Math.round((l.quantity ?? 0) * (l.unitPrice ?? 0));
 /** 粗利率。原価が未入力なら null（0円とみなすと100%に見えてしまうため）。 */

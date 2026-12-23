@@ -6,6 +6,7 @@ import {
   CircleCheck,
   ClipboardList,
   FileText,
+  MessageSquareText,
   SendHorizontal,
   Sparkles,
   TrendingUp,
@@ -13,9 +14,9 @@ import {
   Undo2,
 } from "lucide-react";
 import { EvidencePane } from "@/components/estimate/evidence-pane";
+import { SideTabs, type SideTab } from "@/components/estimate/side-tabs";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { STATUS_LABEL } from "@/lib/estimate";
+import { TabsContent } from "@/components/ui/tabs";
 import { pct, yen } from "@/lib/format";
 import type { AIAction, AIChange, Estimate, Line, Totals } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,6 @@ export type ChatMessage =
       state?: "applied" | "reverted";
     };
 
-export type AITab = "chat" | "evidence";
 export interface AIRequest {
   action: AIAction;
   label: string;
@@ -54,7 +54,6 @@ export function AIPanel({
   onTab,
   messages,
   busy,
-  locked,
   selected,
   onRequest,
   onUndo,
@@ -63,12 +62,11 @@ export function AIPanel({
 }: {
   estimate: Estimate;
   lines: Line[];
-  tab: AITab;
-  onTab: (t: AITab) => void;
+  tab: SideTab;
+  onTab: (t: SideTab) => void;
   messages: ChatMessage[];
   /** 処理中の表示文。null なら待機中 */
   busy: string | null;
-  locked: boolean;
   selected: Line | null;
   onRequest: (r: AIRequest) => void;
   onUndo: (messageId: number) => void;
@@ -94,7 +92,7 @@ export function AIPanel({
 
   return (
     <aside
-      id="ai-panel"
+      id="side-panel"
       aria-label="AI見積アシスタント"
       className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-(--r-card) border border-[#b4c8e8] bg-[#f6f9ff] shadow-card max-lg:h-[600px]"
     >
@@ -106,36 +104,21 @@ export function AIPanel({
         <span
           className={cn(
             "ml-auto flex items-center gap-1.5 text-(length:--t-s) font-normal",
-            busy ? "text-ai" : locked ? "text-muted-foreground" : "text-good",
+            busy ? "text-ai" : "text-good",
           )}
         >
           <span className={cn("size-[7px] rounded-full bg-current", busy && "animate-pulse")} />
-          {busy ? "処理中" : locked ? "停止中" : "待機中"}
+          {busy ? "処理中" : "待機中"}
         </span>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => onTab(v as AITab)} className="min-h-0 flex-1 gap-0">
-        <TabsList
-          variant="line"
-          className="h-(--h-bar)! w-full flex-none justify-start gap-4 border-b border-[#c9d7ec] p-0 px-3.5"
-        >
-          {(
-            [
-              ["chat", "AIチャット"],
-              ["evidence", `根拠・過去類似案件（${estimate.similarCases.length}件）`],
-            ] as const
-          ).map(([v, label]) => (
-            <TabsTrigger
-              key={v}
-              value={v}
-              className="h-full flex-none rounded-none px-0 text-(length:--t-m) font-normal text-muted-foreground after:bottom-[-1px]! after:bg-primary! data-active:font-semibold data-active:text-primary"
-            >
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        <TabsContent value="chat" className="flex min-h-0 flex-col">
+      <SideTabs
+        tab={tab}
+        onTab={onTab}
+        main={{ label: "AIチャット", icon: MessageSquareText }}
+        evidenceCount={estimate.similarCases.length}
+      >
+        <TabsContent value="main" className="flex min-h-0 flex-col">
           <div data-tour="extract" className="flex-none border-b border-[#dae4f3] px-3.5 py-2.5">
             {pdfLines > 0 ? (
               <div className="flex items-center gap-2 rounded-md border border-[#a5d8c6] bg-good-soft px-2.5 py-1.5 text-(length:--t-s)">
@@ -150,7 +133,7 @@ export function AIPanel({
             ) : (
               <button
                 type="button"
-                disabled={!!busy || locked}
+                disabled={!!busy}
                 onClick={() => onRequest(READ_PDF)}
                 className="group flex w-full items-center gap-2.5 rounded-lg border border-primary-strong bg-primary px-3 py-2 text-left text-white shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] transition hover:bg-primary-strong active:scale-[0.98] disabled:pointer-events-none disabled:border-input disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
               >
@@ -180,14 +163,7 @@ export function AIPanel({
                   {m.text}
                 </div>
               ) : (
-                <AIMessage
-                  key={m.id}
-                  message={m}
-                  locked={locked}
-                  busy={!!busy}
-                  onUndo={() => onUndo(m.id)}
-                  onEvidence={onEvidence}
-                />
+                <AIMessage key={m.id} message={m} busy={!!busy} onUndo={() => onUndo(m.id)} onEvidence={onEvidence} />
               ),
             )}
             {busy && (
@@ -204,7 +180,7 @@ export function AIPanel({
                   key={r.action}
                   type="button"
                   data-tour={tour}
-                  disabled={!!busy || locked}
+                  disabled={!!busy}
                   onClick={() => onRequest(r)}
                   className="group flex h-(--h-btn) items-center gap-2 rounded-(--r-c) border border-input bg-card px-2.5 text-left text-(length:--t-b) font-semibold shadow-btn transition hover:-translate-y-px hover:border-primary hover:bg-accent hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-none disabled:pointer-events-none disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
                 >
@@ -223,14 +199,14 @@ export function AIPanel({
                 onChange={(e) => setText(e.target.value)}
                 // 日本語変換の確定Enterでは送信しない
                 onKeyDown={(e) => e.key === "Enter" && e.nativeEvent.isComposing && e.preventDefault()}
-                disabled={!!busy || locked}
+                disabled={!!busy}
                 aria-label="AIへの指示"
-                placeholder={locked ? `${STATUS_LABEL[estimate.status]}のため指示できません` : "例：粗利率を35%にして"}
+                placeholder="例：粗利率を35%にして"
                 className="h-(--h-btn) min-w-0 flex-1 bg-transparent px-2.5 text-(length:--t-m) outline-none placeholder:text-[#6b7a8f]"
               />
               <button
                 type="submit"
-                disabled={!!busy || locked || !text.trim()}
+                disabled={!!busy || !text.trim()}
                 aria-label="送信"
                 className="m-[3px] grid w-8 place-items-center rounded bg-primary text-white transition hover:bg-primary-strong active:scale-95 disabled:bg-slate-300"
               >
@@ -241,9 +217,9 @@ export function AIPanel({
         </TabsContent>
 
         <TabsContent value="evidence" className="min-h-0 overflow-y-auto">
-          <EvidencePane estimate={estimate} lines={lines} selected={selected} locked={locked} onConfirm={onConfirm} />
+          <EvidencePane estimate={estimate} lines={lines} selected={selected} onConfirm={onConfirm} />
         </TabsContent>
-      </Tabs>
+      </SideTabs>
     </aside>
   );
 }
@@ -252,13 +228,11 @@ const VISIBLE = 4;
 
 function AIMessage({
   message: m,
-  locked,
   busy,
   onUndo,
   onEvidence,
 }: {
   message: Extract<ChatMessage, { role: "ai" }>;
-  locked: boolean;
   busy: boolean;
   onUndo: () => void;
   onEvidence: (id: string) => void;
@@ -342,7 +316,7 @@ function AIMessage({
           size="sm"
           className="mt-1.5"
           onClick={onUndo}
-          disabled={m.state === "reverted" || locked || busy}
+          disabled={m.state === "reverted" || busy}
         >
           <Undo2 />
           {m.state === "reverted" ? "元に戻しました" : "この変更を元に戻す"}

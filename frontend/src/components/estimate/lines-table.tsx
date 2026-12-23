@@ -79,12 +79,24 @@ export function LinesTable({
     cells[cells.indexOf(el as HTMLInputElement) + dir]?.focus();
   }
 
-  const edit = <PencilLine className="mr-0.5 inline size-2.5 text-primary" aria-hidden="true" />;
+  // 申請後は、入力できる印と行の操作を出さず、品名に幅を回す。
+  const edit = !locked && <PencilLine className="mr-0.5 inline size-2.5 text-primary" aria-hidden="true" />;
   return (
     <div ref={body} onKeyDown={onKeyDown} className="min-h-0 flex-1 overflow-auto border-t" data-testid="lines">
       <table className="grid-lines">
         <colgroup>
-          {["--c-no", "", "--c-q", "--c-u", "--c-k", "--c-p", "--c-a", "--c-r", "--c-b", "--c-o"].map((v, i) => (
+          {[
+            "--c-no",
+            "",
+            "--c-q",
+            "--c-u",
+            "--c-k",
+            "--c-p",
+            "--c-a",
+            "--c-r",
+            "--c-b",
+            ...(locked ? [] : ["--c-o"]),
+          ].map((v, i) => (
             <col key={i} style={v ? { width: `var(${v})` } : undefined} />
           ))}
         </colgroup>
@@ -99,7 +111,7 @@ export function LinesTable({
             <th className="num">金額</th>
             <th className="num">粗利率</th>
             <th className="ctr">根拠</th>
-            <th className="ctr">操作</th>
+            {!locked && <th className="ctr">操作</th>}
           </tr>
         </thead>
         {categories.map((name, c) => {
@@ -128,7 +140,7 @@ export function LinesTable({
                   {yen(t.subtotal)}
                 </td>
                 <td className="num cat-margin">{pct(t.margin)}</td>
-                <td colSpan={2} className="cat-rest" />
+                <td colSpan={locked ? 1 : 2} className="cat-rest" />
               </tr>
               {rows.map((l) => {
                 const i = lines.indexOf(l);
@@ -330,38 +342,39 @@ const LineRow = memo(function LineRow({
           data-tour={tourTarget ? "evidence" : undefined}
         />
       </td>
-      <td className="ctr ops px-0.5! whitespace-nowrap">
-        <button
-          type="button"
-          className="row-op"
-          onClick={() => actions.move(l.id, -1)}
-          disabled={locked || first}
-          aria-label={`${no}行目を上へ移動`}
-          title="上へ移動"
-        >
-          <ArrowUp />
-        </button>
-        <button
-          type="button"
-          className="row-op"
-          onClick={() => actions.move(l.id, 1)}
-          disabled={locked || last}
-          aria-label={`${no}行目を下へ移動`}
-          title="下へ移動"
-        >
-          <ArrowDown />
-        </button>
-        <button
-          type="button"
-          className="row-op del"
-          onClick={() => actions.remove(l.id)}
-          disabled={locked}
-          aria-label={`${no}行目を削除`}
-          title="行を削除"
-        >
-          <X />
-        </button>
-      </td>
+      {!locked && (
+        <td className="ctr ops px-0.5! whitespace-nowrap">
+          <button
+            type="button"
+            className="row-op"
+            onClick={() => actions.move(l.id, -1)}
+            disabled={first}
+            aria-label={`${no}行目を上へ移動`}
+            title="上へ移動"
+          >
+            <ArrowUp />
+          </button>
+          <button
+            type="button"
+            className="row-op"
+            onClick={() => actions.move(l.id, 1)}
+            disabled={last}
+            aria-label={`${no}行目を下へ移動`}
+            title="下へ移動"
+          >
+            <ArrowDown />
+          </button>
+          <button
+            type="button"
+            className="row-op del"
+            onClick={() => actions.remove(l.id)}
+            aria-label={`${no}行目を削除`}
+            title="行を削除"
+          >
+            <X />
+          </button>
+        </td>
+      )}
     </tr>
   );
 });

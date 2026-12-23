@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ApprovalPanel, type ReviewAction } from "@/components/estimate/approval-panel";
 import { greeting } from "@/components/estimate/ai-greeting";
-import { AIPanel, type AIRequest, type AITab, type ChatMessage } from "@/components/estimate/ai-panel";
+import { AIPanel, type AIRequest, type ChatMessage } from "@/components/estimate/ai-panel";
+import { spotEvidence } from "@/components/estimate/evidence-pane";
 import { ErrorBanner, jumpToField } from "@/components/estimate/error-banner";
 import { EstimateHeader } from "@/components/estimate/estimate-header";
 import { KpiBar } from "@/components/estimate/kpi-bar";
 import { LinesTable, type Flash } from "@/components/estimate/lines-table";
 import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
 import { PdfDialog } from "@/components/estimate/pdf-dialog";
+import type { SideTab } from "@/components/estimate/side-tabs";
 import { SubmitDialog } from "@/components/estimate/submit-dialog";
 import { api, ApiError, toPayload, withMinDuration, type EstimateDraft } from "@/lib/api";
 import { dirtyStore, editorStore, resetStore } from "@/lib/app-state";
@@ -40,6 +43,13 @@ const PHASES: Record<AIAction, [string, string]> = {
   free_text: ["指示を読み取っています", "明細を確認しています"],
 };
 
+const REVIEWED: Record<ReviewAction, string> = {
+  approve: "承認しました",
+  reject: "差し戻しました",
+  withdraw: "申請を取り下げました",
+  markSent: "顧客へ提出済みにしました",
+};
+
 const toDraft = (e: Estimate): EstimateDraft => ({
   title: e.title,
   customerId: e.customerId,
@@ -63,10 +73,9 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
   const [serverErrors, setServerErrors] = useState<FieldError[]>([]);
   const [serverViolations, setServerViolations] = useState<Violation[] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
   const [dialog, setDialog] = useState<"submit" | "pdf" | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [tab, setTab] = useState<AITab>("chat");
+  const [tab, setTab] = useState<SideTab>("main");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [greeting(initial)]);
   const [aiPhase, setAiPhase] = useState<string | null>(null);
@@ -87,6 +96,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
   const headerErrors = useMemo(() => validateHeader(draft), [draft]);
   const clientErrors = useMemo(() => [...headerErrors, ...[...lineErrors.values()].flat()], [headerErrors, lineErrors]);
   const errors = clientErrors.length ? clientErrors : serverErrors;
+  const selected = lines.find((l) => l.id === selectedId) ?? null;
   const checkCount = lines.filter((l) => l.source.kind === "check").length;
 
   // 非同期処理やトーストのボタンから、常に最新の状態を読むための参照。
@@ -138,9 +148,10 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       evidence: (id: string) => {
         setSelectedId(id);
         setTab("evidence");
-        // 1列表示ではAIパネルが明細の下にあるため、見える位置まで動かす。
+        setTimeout(spotEvidence); // 切り替わったタブが描かれてから
+        // 1列表示では右ペインが明細の下にあるため、見える位置まで動かす。
         if (!matchMedia("(min-width: 1160px)").matches)
-          document.getElementById("ai-panel")?.scrollIntoView({ block: "start", behavior: "smooth" });
+          document.getElementById("side-panel")?.scrollIntoView({ block: "start", behavior: "smooth" });
       },
     }),
     [editLines, highlight, undoToast, initial.categories.length],
@@ -166,7 +177,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
 
   async function runAI(r: AIRequest) {
     if (aiPhase || locked) return;
-    setTab("chat");
+    setTab("main");
     // updater は再実行されうるので、採番は外で済ませて純粋に保つ。
     const requestId = messageId.current++;
     const id = messageId.current++;
@@ -297,6 +308,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       setSaved(res);
       setDraft(toDraft(res));
       setDialog(null);
+      setTab("main");
       toast.success("承認申請しました", { description: "承認待ちの間は編集できません" });
       return null;
     } catch (e) {
@@ -311,17 +323,36 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
     }
   }
 
-  async function withdraw() {
-    setWithdrawing(true);
+  /** 申請後の操作。どれも版を送り、ほかの人が先に進めていたら競合として知らせる。 */
+  async function review(action: ReviewAction, comment: string): Promise<boolean> {
+    const { id, version } = latest.current.saved;
+    const calls = {
+      approve: () => api.approve(id, version, comment),
+      reject: () => api.reject(id, version, comment),
+      withdraw: () => api.withdraw(id),
+      markSent: () => api.markSent(id, version),
+    };
     try {
-      const res = await withMinDuration(api.withdraw(saved.id), 350);
+      const res = await withMinDuration(calls[action](), 350);
       setSaved(res);
       setDraft(toDraft(res));
-      toast.success("申請を取り下げました");
+      setTab("main");
+      const next = res.route.steps.find((s) => s.state === "current");
+      toast.success(REVIEWED[action], {
+        description:
+          action === "approve"
+            ? next
+              ? `次は${next.role} ${next.person}の承認です`
+              : "顧客へ提出できます"
+            : action === "markSent"
+              ? undefined
+              : "作成中に戻り、編集できます",
+      });
+      return true;
     } catch (e) {
       handleError(e);
+      return false;
     }
-    setWithdrawing(false);
   }
 
   /* ---- 画面全体との連携 ---- */
@@ -344,7 +375,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       estimateId: initial.id,
       locked,
       save: () => handlers.current.save(),
-      showChat: () => setTab("chat"),
+      showChat: () => setTab("main"),
       extract: () =>
         void handlers.current.runAI({ action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" }),
       adjustMargin: () =>
@@ -400,14 +431,12 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
         errors={headerErrors}
         dirty={dirty}
         saving={saving}
-        withdrawing={withdrawing}
         customers={customerOptions}
         assignees={assignees}
         onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
         onPdf={() => setDialog("pdf")}
         onSave={save}
         onSubmit={openSubmit}
-        onWithdraw={withdraw}
       />
 
       <div className="page flex min-h-0 flex-1 flex-col">
@@ -485,27 +514,32 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
             </div>
           </section>
 
-          <AIPanel
-            estimate={saved}
-            lines={lines}
-            tab={tab}
-            onTab={setTab}
-            messages={messages}
-            busy={aiPhase}
-            locked={locked}
-            selected={lines.find((l) => l.id === selectedId) ?? null}
-            onRequest={runAI}
-            onUndo={undoAI}
-            onConfirm={confirmLine}
-            onEvidence={(id) =>
-              lines.some((l) => l.id === id) ? actions.evidence(id) : toast.error("この明細は削除されています")
-            }
-          />
+          {locked ? (
+            <ApprovalPanel estimate={saved} tab={tab} onTab={setTab} selected={selected} onAction={review} />
+          ) : (
+            <AIPanel
+              estimate={saved}
+              lines={lines}
+              tab={tab}
+              onTab={setTab}
+              messages={messages}
+              busy={aiPhase}
+              selected={selected}
+              onRequest={runAI}
+              onUndo={undoAI}
+              onConfirm={confirmLine}
+              onEvidence={(id) =>
+                lines.some((l) => l.id === id) ? actions.evidence(id) : toast.error("この明細は削除されています")
+              }
+            />
+          )}
         </div>
       </div>
 
       {dialog === "submit" && (
         <SubmitDialog
+          estimateId={saved.id}
+          lines={lines}
           totals={totals}
           violations={serverViolations ?? approvalViolations(lines)}
           dirty={dirty}

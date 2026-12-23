@@ -1,4 +1,4 @@
-import { CircleAlert, FileText, History, PencilLine } from "lucide-react";
+import { ArrowUpRight, CircleAlert, FileText, History, PencilLine } from "lucide-react";
 import { SOURCE_LABEL, STATUS_LABEL } from "@/lib/estimate";
 import type { SourceKind, Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils";
 const STATUS_COLOR: Record<Status, string> = {
   draft: "bg-slate-100 text-slate-600",
   ai_draft: "bg-ai-soft text-ai",
-  pending: "bg-warn-soft text-warn",
-  submitted: "bg-good-soft text-good",
+  pending_approval: "bg-warn-soft text-warn",
+  approved: "bg-accent text-primary-strong",
+  sent_to_customer: "bg-good-soft text-good",
 };
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
@@ -66,6 +67,7 @@ export function SourceBadge({
       {...props}
     >
       {inner}
+      <ArrowUpRight aria-hidden="true" className="go" />
     </button>
   );
 }

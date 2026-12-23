@@ -1,39 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, Loader2, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Search, X } from "lucide-react";
 import { StatusBadge } from "@/components/estimate/badges";
-import { WelcomeCard } from "@/components/list/welcome-card";
+import { WelcomeCard } from "@/components/app/welcome-card";
+import { ListConditions } from "@/components/list/list-conditions";
+import { ListPager } from "@/components/list/list-pager";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { resetStore } from "@/lib/app-state";
-import { MARGIN_TARGET, MARGIN_THRESHOLD, STATUS_LABEL } from "@/lib/estimate";
+import { MARGIN_TARGET, MARGIN_THRESHOLD, STATUS_LABEL, STATUSES } from "@/lib/estimate";
 import { showDateTime } from "@/lib/dates";
+import { DEFAULT_FILTER, listFilterStore, syncFilterFromUrl, toQuery, updateFilter } from "@/lib/list-filter";
 import { pct, yen } from "@/lib/format";
 import type { EstimateList, EstimateSummary, Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type SortKey = "id" | "subtotal" | "margin" | "updatedAt";
-const TABS: ("" | Status)[] = ["", "draft", "ai_draft", "pending", "submitted"];
+const TABS: ("" | Status)[] = ["", ...STATUSES];
 
 export function EstimateListView() {
   const router = useRouter();
   const reset = resetStore.use();
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState<"" | Status>("");
+  const filter = listFilterStore.use();
+  const url = useSearchParams();
   const [data, setData] = useState<EstimateList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "updatedAt", dir: -1 });
+  const [detailOpen, setDetailOpen] = useState(false);
+  const query = toQuery(filter, true);
+  const { q, status, sort } = filter;
+
+  useEffect(syncFilterFromUrl, [url]);
 
   // 入力のたびに送らず、打ち終わりを待って検索する。古い検索は中断する。
   useEffect(() => {
     const ctl = new AbortController();
     const timer = setTimeout(
       () => {
-        api.list(q.trim(), status, ctl.signal).then(
+        api.list(query, ctl.signal).then(
           (r) => {
             setData(r);
             setError(null);
@@ -47,30 +53,31 @@ export function EstimateListView() {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [q, status, reset, attempt]);
+  }, [query, q, reset, attempt]);
 
-  const items = data?.items.toSorted((a, b) => {
-    const x = a[sort.key] ?? -1;
-    const y = b[sort.key] ?? -1;
-    return (x < y ? -1 : x > y ? 1 : b.id.localeCompare(a.id)) * (x === y ? 1 : sort.dir);
-  });
+  const items = data?.items;
+  const conditions = (filter.minAmount !== null || filter.maxAmount !== null ? 1 : 0) + (filter.assignee ? 1 : 0);
 
-  const th = (key: SortKey, label: string, className?: string) => (
-    <th className={className} aria-sort={sort.key === key ? (sort.dir > 0 ? "ascending" : "descending") : undefined}>
-      <button
-        type="button"
-        className="hover:text-primary hover:underline"
-        onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === "id" ? 1 : -1 }))}
-      >
-        {label}
-        {sort.key === key && (
-          <span aria-hidden className="ml-0.5 text-[9px]">
-            {sort.dir > 0 ? "▲" : "▼"}
-          </span>
-        )}
-      </button>
-    </th>
-  );
+  // 見出しでの並べ替え。初めて選んだ列は大きい順・新しい順から始める。
+  const th = (key: string, label: string, className?: string) => {
+    const dir = sort === key ? "ascending" : sort === `-${key}` ? "descending" : undefined;
+    return (
+      <th className={className} aria-sort={dir}>
+        <button
+          type="button"
+          className="hover:text-primary hover:underline"
+          onClick={() => updateFilter({ sort: dir === "descending" ? key : `-${key}` })}
+        >
+          {label}
+          {dir && (
+            <span aria-hidden className="ml-0.5 text-[9px]">
+              {dir === "ascending" ? "▲" : "▼"}
+            </span>
+          )}
+        </button>
+      </th>
+    );
+  };
 
   return (
     <main className="flex min-h-full flex-col lg:h-full">
@@ -83,12 +90,12 @@ export function EstimateListView() {
                 key={s || "all"}
                 type="button"
                 aria-pressed={status === s}
-                onClick={() => setStatus(s)}
+                onClick={() => updateFilter({ status: s })}
                 className="group flex h-(--h-btn) items-center gap-1.5 rounded-full border border-[#94a3b8] bg-card pr-1.5 pl-3 text-(length:--t-m) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong active:scale-[0.98] aria-pressed:border-primary aria-pressed:bg-[#cfe3fb] aria-pressed:font-bold aria-pressed:text-[#003e7e] aria-pressed:ring-1 aria-pressed:ring-primary"
               >
                 {s ? STATUS_LABEL[s] : "すべて"}
                 <small className="min-w-5 rounded-full bg-slate-200 px-1.5 text-center text-(length:--t-xs) leading-[18px] font-semibold text-slate-700 group-aria-pressed:bg-primary group-aria-pressed:text-white">
-                  {data?.counts[s || "all"] ?? "–"}
+                  {data?.statusCounts[s || "all"] ?? "–"}
                 </small>
               </button>
             ))}
@@ -97,18 +104,37 @@ export function EstimateListView() {
             <Search className="size-3.5 flex-none" />
             <input
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => updateFilter({ q: e.target.value })}
               aria-label="見積を検索"
               placeholder="案件名・取引先・担当・番号で検索"
               className="min-w-0 flex-1 bg-transparent text-(length:--t-m) text-foreground outline-none placeholder:text-[#6b7a8f]"
             />
             {q && (
-              <button type="button" onClick={() => setQ("")} aria-label="検索文字を消す">
+              <button type="button" onClick={() => updateFilter({ q: "" })} aria-label="検索文字を消す">
                 <X className="size-3.5" />
               </button>
             )}
           </label>
+          <button
+            type="button"
+            aria-expanded={detailOpen}
+            aria-controls="list-detail"
+            onClick={() => setDetailOpen(!detailOpen)}
+            className="-ml-3 flex h-(--h-btn) flex-none items-center gap-1 rounded-(--r-c) border border-input bg-card px-2.5 text-(length:--t-m) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong aria-expanded:border-primary aria-expanded:bg-accent aria-expanded:text-primary-strong"
+          >
+            詳細条件
+            {conditions > 0 && (
+              <span
+                aria-label={`${conditions}件適用中`}
+                className="min-w-[18px] rounded-full bg-primary px-1 text-center text-[11px] leading-[18px] font-semibold text-white"
+              >
+                {conditions}
+              </span>
+            )}
+            <ChevronDown className={cn("size-3.5 transition-transform", detailOpen && "rotate-180")} />
+          </button>
         </div>
+        {detailOpen && <ListConditions filter={filter} />}
       </div>
 
       <div className="page flex min-h-0 flex-1 flex-col">
@@ -131,13 +157,7 @@ export function EstimateListView() {
           ) : items.length === 0 ? (
             <div className="px-4 py-16 text-center text-muted-foreground">
               <p>条件に合う見積はありません。</p>
-              <Button
-                variant="link"
-                onClick={() => {
-                  setQ("");
-                  setStatus("");
-                }}
-              >
+              <Button variant="link" onClick={() => updateFilter({ ...DEFAULT_FILTER, perPage: filter.perPage })}>
                 検索条件をクリア
               </Button>
             </div>
@@ -152,7 +172,7 @@ export function EstimateListView() {
                   {th("subtotal", "見積金額（税抜）", "num")}
                   {th("margin", "粗利率", "num")}
                   <th className="max-[1100px]:hidden">AI活用</th>
-                  {th("updatedAt", "更新", "max-[880px]:hidden")}
+                  {th("updatedAt", "更新", "max-[1024px]:hidden")}
                   <th>ステータス</th>
                   <th aria-label="開く" />
                 </tr>
@@ -165,14 +185,7 @@ export function EstimateListView() {
             </table>
           )}
         </div>
-        <div className="mx-(--gut) mb-(--gut) flex flex-none items-baseline justify-end gap-5 px-(--px) pt-2 text-(length:--t-b) text-muted-foreground">
-          <span>
-            表示中<span className="ml-1.5 text-(length:--t-l) text-foreground">{data?.items.length ?? 0}件</span>
-          </span>
-          <span>
-            合計（税抜）<b className="ml-1.5 text-[15px] text-foreground">¥{yen(data?.subtotalSum ?? 0)}</b>
-          </span>
-        </div>
+        {data && !error && <ListPager data={data} />}
       </div>
     </main>
   );
@@ -204,7 +217,7 @@ function Row({ e, onOpen }: { e: EstimateSummary; onOpen: () => void }) {
       <td className="num hide-sp">
         <span
           aria-hidden
-          className="relative mr-2 inline-block max-[880px]:hidden h-1 w-11 overflow-hidden rounded-full bg-[#e9eef4] align-middle"
+          className="relative mr-2 inline-block max-[1024px]:hidden h-1 w-11 overflow-hidden rounded-full bg-[#e9eef4] align-middle"
         >
           <span
             className={cn("absolute inset-y-0 left-0", color)}
@@ -227,7 +240,7 @@ function Row({ e, onOpen }: { e: EstimateSummary; onOpen: () => void }) {
           </span>
         )}
       </td>
-      <td className="hide-sp max-[880px]:hidden">{showDateTime(e.updatedAt)}</td>
+      <td className="hide-sp max-[1024px]:hidden">{showDateTime(e.updatedAt)}</td>
       <td className="c-status">
         <StatusBadge status={e.status} />
       </td>

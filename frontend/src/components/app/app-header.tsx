@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Compass, Ellipsis, List, Plus, RotateCcw, Rows2, Rows4, SquareTerminal } from "lucide-react";
+import { Compass, Ellipsis, LayoutDashboard, List, Plus, RotateCcw, Rows2, Rows4, SquareTerminal } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -35,6 +35,11 @@ import {
 } from "@/lib/app-state";
 import { cn } from "@/lib/utils";
 
+const NAV = [
+  { href: "/dashboard", label: "ダッシュボード", icon: LayoutDashboard },
+  { href: "/estimates", label: "見積一覧", icon: List },
+];
+
 const headerButton =
   "inline-flex h-7 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong active:scale-[0.98]";
 
@@ -45,7 +50,6 @@ export function AppHeader() {
   const logOpen = logOpenStore.use();
   const logCount = apiLog.use().length;
   const [resetOpen, setResetOpen] = useState(false);
-  const isList = pathname === "/estimates";
 
   const guide = () => startTour(router.push);
   const toggleLog = () => logOpenStore.set((v) => !v);
@@ -62,10 +66,10 @@ export function AppHeader() {
     <header className="flex-none border-t-[3px] border-b border-t-primary border-b-[#cbd5e1] bg-white">
       <div className="mx-auto flex h-(--h-nav) max-w-[1440px] items-stretch gap-1 px-(--gut)">
         <Link
-          href="/estimates"
+          href="/dashboard"
           prefetch={false}
-          aria-label="EstimateFlow 見積一覧へ"
-          onNavigate={(e) => guardLink(e, () => router.push("/estimates"))}
+          aria-label="EstimateFlow ダッシュボードへ"
+          onNavigate={(e) => guardLink(e, () => router.push("/dashboard"))}
           className="mr-1 flex items-center gap-2 lg:mr-5"
         >
           <svg viewBox="0 0 20 20" className="size-6 flex-none" aria-hidden="true">
@@ -86,25 +90,26 @@ export function AppHeader() {
         </Link>
 
         <nav aria-label="メイン" className="flex items-stretch gap-1 sm:gap-2">
-          <Link
-            href="/estimates"
-            prefetch={false}
-            aria-current={isList ? "page" : undefined}
-            onNavigate={(e) => guardLink(e, () => router.push("/estimates"))}
-            className="relative flex items-center gap-1.5 px-2 text-[13px] whitespace-nowrap text-slate-700 transition-colors hover:bg-accent hover:text-primary-strong focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-primary sm:px-3"
-          >
-            <List className="hidden size-4 sm:block" />
-            見積一覧
-          </Link>
+          {NAV.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              prefetch={false}
+              aria-current={pathname === href ? "page" : undefined}
+              onNavigate={(e) => guardLink(e, () => router.push(href))}
+              className="relative flex items-center gap-1.5 px-1.5 text-xs whitespace-nowrap text-slate-700 transition-colors hover:bg-accent hover:text-primary-strong focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-primary sm:px-3 sm:text-[13px]"
+            >
+              <Icon className="hidden size-4 sm:block" />
+              {label}
+            </Link>
+          ))}
           <button
             type="button"
             onClick={createNew}
-            className="flex h-7 items-center gap-1 self-center rounded-md border border-primary bg-accent px-2 text-[13px] font-semibold whitespace-nowrap text-primary-strong transition hover:bg-primary hover:text-white active:scale-[0.98] sm:px-3"
+            className="flex h-7 items-center gap-1 self-center rounded-md border border-primary bg-accent px-1.5 text-[13px] font-semibold whitespace-nowrap text-primary-strong transition hover:bg-primary hover:text-white active:scale-[0.98] sm:px-3"
           >
             <Plus className="size-3.5" />
-            <span>
-              新規<span className="max-sm:sr-only">見積</span>
-            </span>
+            <span className="max-sm:sr-only">新規見積</span>
           </button>
         </nav>
 
@@ -218,9 +223,9 @@ function DensitySwitch() {
           onClick={() => setDensity(v)}
           className="relative flex h-6 items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap text-slate-600 transition-colors hover:text-slate-900 aria-pressed:font-semibold aria-pressed:text-primary-strong"
         >
-          <Icon className="hidden size-3.5 sm:block" />
-          {label}
-          <span className="hidden xl:inline">{note}</span>
+          <Icon className="size-3.5" />
+          <span className="max-sm:sr-only">{label}</span>
+          <span className="hidden min-[1400px]:inline">{note}</span>
         </button>
       ))}
     </div>
@@ -263,7 +268,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
         <AlertDialogHeader>
           <AlertDialogTitle>デモデータを初期化しますか？</AlertDialogTitle>
           <AlertDialogDescription>
-            保存・申請した内容と、新しく作った見積は消え、最初の12案件に戻ります。
+            保存・申請した内容と、新しく作った見積は消え、最初の28案件に戻ります。
             {dirty && "編集中の未保存の変更も失われます。"}
           </AlertDialogDescription>
         </AlertDialogHeader>

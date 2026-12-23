@@ -11,21 +11,22 @@ import (
 type Status string
 
 const (
-	StatusDraft     Status = "draft"     // 作成中
-	StatusAIDraft   Status = "ai_draft"  // AI下書き
-	StatusPending   Status = "pending"   // 承認待ち
-	StatusSubmitted Status = "submitted" // 提出済
+	StatusDraft    Status = "draft"            // 作成中
+	StatusAIDraft  Status = "ai_draft"         // AI下書き
+	StatusPending  Status = "pending_approval" // 承認待ち
+	StatusApproved Status = "approved"         // 承認済
+	StatusSent     Status = "sent_to_customer" // 顧客提出済
 )
 
-// Statuses は一覧の件数集計などで使う表示順。
-var Statuses = []Status{StatusDraft, StatusAIDraft, StatusPending, StatusSubmitted}
+// Statuses は全ステータス。業務が進む順に並べ、一覧とダッシュボードの表示順に使う。
+var Statuses = []Status{StatusDraft, StatusAIDraft, StatusPending, StatusApproved, StatusSent}
 
 // Valid は定義済みの状態かどうか。APIから届いた文字列の検査に使う。
 func (s Status) Valid() bool { return slices.Contains(Statuses, s) }
 
 // Locked は明細を編集できない状態かどうか。
 // 承認者が見ている金額と保存内容がずれないよう、申請した時点で編集を止める。
-func (s Status) Locked() bool { return s == StatusPending || s == StatusSubmitted }
+func (s Status) Locked() bool { return s != StatusDraft && s != StatusAIDraft }
 
 // SourceKind は明細の根拠の種類。
 type SourceKind string
@@ -166,6 +167,9 @@ type Estimate struct {
 	Lines           []Line        `json:"lines"`
 	Totals          Totals        `json:"totals"`
 	Approval        Approval      `json:"approval"`
+	Route           Route         `json:"route"`
+	Rejection       *Rejection    `json:"rejection"` // 直近の差戻し。申請し直すと消える
+	SentAt          *time.Time    `json:"sentAt"`
 	ExceptionReason string        `json:"exceptionReason"`
 	Version         int           `json:"version"` // 楽観ロック用
 	UpdatedAt       time.Time     `json:"updatedAt"`
@@ -174,13 +178,17 @@ type Estimate struct {
 	Scale float64 `json:"scale"`
 }
 
-// Recalc は明細・合計・承認条件をまとめて計算し直す。
+// Recalc は明細・合計・承認条件・承認ルートをまとめて計算し直す。
+// 申請後のルートは承認の記録なので、作り直さない。
 func (e *Estimate) Recalc() {
 	for i := range e.Lines {
 		e.Lines[i].Recalc()
 	}
 	e.Totals = Sum(e.Lines)
 	e.Approval = EvaluateApproval(e.Lines, e.Totals)
+	if !e.Status.Locked() {
+		e.Route = NewRoute(e.Approval, e.AssigneeName)
+	}
 }
 
 // Clone は呼び出し側の変更がストアに波及しないよう、スライスとポインタまで複製する。
@@ -189,6 +197,9 @@ func (e Estimate) Clone() Estimate {
 	e.SimilarCases = slices.Clone(e.SimilarCases)
 	e.Lines = CloneLines(e.Lines)
 	e.Approval.Violations = slices.Clone(e.Approval.Violations)
+	e.Route.Steps = slices.Clone(e.Route.Steps)
+	e.Rejection = clonePtr(e.Rejection)
+	e.SentAt = clonePtr(e.SentAt)
 	return e
 }
 

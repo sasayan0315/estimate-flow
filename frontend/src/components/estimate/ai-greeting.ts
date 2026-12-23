@@ -1,5 +1,5 @@
 import type { ChatMessage } from "@/components/estimate/ai-panel";
-import { isLocked, MARGIN_TARGET } from "@/lib/estimate";
+import { MARGIN_TARGET } from "@/lib/estimate";
 import { pct } from "@/lib/format";
 import type { AIChange, Estimate } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export function greeting(e: Estimate): ChatMessage {
     ? `この見積には、下書き済みの明細が${e.lines.length}行あります。${checks.length ? `確認が必要な行が${checks.length}件あります。` : ""}`
     : `この見積には、手入力の明細が${e.lines.length}行あります。PDF資料を読み込むと、足りない品目を追加できます。`;
   const gap =
-    margin !== null && margin < MARGIN_TARGET && !isLocked(e.status)
+    margin !== null && margin < MARGIN_TARGET
       ? `粗利率は${pct(margin)}で、目標の${MARGIN_TARGET * 100}%まであと${((MARGIN_TARGET - margin) * 100).toFixed(1)}ptです。`
       : "";
   return {

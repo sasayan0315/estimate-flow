@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +32,7 @@ func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", h.health)
 	mux.HandleFunc("GET /api/masters", h.masters)
+	mux.HandleFunc("GET /api/dashboard", h.dashboard)
 	mux.HandleFunc("GET /api/estimates", h.list)
 	mux.HandleFunc("POST /api/estimates", h.create)
 	mux.HandleFunc("GET /api/estimates/{id}", h.get)
@@ -37,6 +40,10 @@ func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler 
 	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", h.suggest)
 	mux.HandleFunc("POST /api/estimates/{id}/submit", h.submit)
 	mux.HandleFunc("POST /api/estimates/{id}/withdraw", h.withdraw)
+	mux.HandleFunc("POST /api/estimates/{id}/approval-preview", h.previewRoute)
+	mux.HandleFunc("POST /api/estimates/{id}/approve", h.review((*service.Service).Approve))
+	mux.HandleFunc("POST /api/estimates/{id}/reject", h.review((*service.Service).Reject))
+	mux.HandleFunc("POST /api/estimates/{id}/mark-sent", h.review((*service.Service).MarkSent))
 	mux.HandleFunc("POST /api/demo/reset", h.reset)
 	return timing(log, cors(origins, recoverer(log, jsonFallback(mux))))
 }
@@ -50,9 +57,47 @@ func (h *Handler) masters(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	res, err := h.svc.List(q.Get("q"), domain.Status(q.Get("status")))
+	q, err := listQuery(r.URL.Query())
+	if err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	res, err := h.svc.List(q)
 	respond(w, http.StatusOK, res, err)
+}
+
+// listQuery はクエリ文字列を条件に変える。数値でない値は無視せず 422 にし、条件の打ち間違いに気づけるようにする。
+func listQuery(v url.Values) (service.ListQuery, error) {
+	q := service.ListQuery{Q: v.Get("q"), Status: domain.Status(v.Get("status")), Assignee: v.Get("assignee"), Sort: v.Get("sort")}
+	var errs []domain.FieldError
+	number := func(key string) *int64 {
+		s := v.Get(key)
+		if s == "" {
+			return nil
+		}
+		n, err := strconv.ParseInt(s, 10, 64)
+		// 0 は「指定なし」と区別がつかないため、件数とページでは 1 以上だけを受け付ける。
+		if err != nil || n < 0 || (n == 0 && (key == "page" || key == "perPage")) {
+			errs = append(errs, domain.FieldError{Field: key, Code: "invalid", Message: key + " は正の整数で指定してください"})
+			return nil
+		}
+		return &n
+	}
+	q.MinAmount, q.MaxAmount = number("minAmount"), number("maxAmount")
+	if n := number("page"); n != nil {
+		q.Page = int(*n)
+	}
+	if n := number("perPage"); n != nil {
+		q.PerPage = int(*n)
+	}
+	if len(errs) > 0 {
+		return q, &service.ValidationError{Fields: errs}
+	}
+	return q, nil
+}
+
+func (h *Handler) dashboard(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.svc.Dashboard())
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +141,23 @@ func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) withdraw(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.Withdraw(r.PathValue("id"))
 	respond(w, http.StatusOK, res, err)
+}
+
+func (h *Handler) previewRoute(w http.ResponseWriter, r *http.Request) {
+	if in, ok := decode[service.PreviewInput](w, r); ok {
+		res, err := h.svc.PreviewRoute(r.PathValue("id"), in)
+		respond(w, http.StatusOK, res, err)
+	}
+}
+
+// review は承認・差戻し・顧客提出に共通の入出力。違いは呼び出す操作だけ。
+func (h *Handler) review(op func(*service.Service, string, service.ReviewInput) (domain.Estimate, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if in, ok := decode[service.ReviewInput](w, r); ok {
+			res, err := op(h.svc, r.PathValue("id"), in)
+			respond(w, http.StatusOK, res, err)
+		}
+	}
 }
 
 func (h *Handler) reset(w http.ResponseWriter, _ *http.Request) {

@@ -6,23 +6,39 @@ import { yen } from "@/lib/format";
 import type { Estimate, Line, Source } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+/** 選んだ明細の根拠カードを先頭に出し、フォーカスして短く光らせる。 */
+export function spotEvidence() {
+  const el = document.getElementById("evidence-card");
+  if (!el) return;
+  el.closest('[role="tabpanel"]')?.scrollTo({ top: 0 });
+  el.focus({ preventScroll: true });
+  el.removeAttribute("data-spot");
+  void el.offsetWidth; // 続けて別の行を選んでも光らせ直す
+  el.setAttribute("data-spot", "");
+}
+
 export function EvidencePane({
   estimate,
   lines,
   selected: l,
-  locked,
   onConfirm,
 }: {
   estimate: Estimate;
   lines: Line[];
   selected: Line | null;
-  locked: boolean;
-  onConfirm: (id: string) => void;
+  /** 渡さなければ見るだけ（申請後） */
+  onConfirm?: (id: string) => void;
 }) {
   const compare = lines.filter((x) => x.pastPrices.length > 0 && x.unitPrice !== null).slice(0, 8);
   return (
-    <div className="space-y-3 px-3.5 py-3 text-(length:--t-b) [&>section+section]:border-t [&>section+section]:border-[#d5e0f0] [&>section+section]:pt-3">
-      <section data-testid="evidence">
+    <div className="space-y-3 px-3.5 py-3 text-(length:--t-b) [&>section+section+section]:border-t [&>section+section+section]:border-[#d5e0f0] [&>section+section+section]:pt-3">
+      <section
+        id="evidence-card"
+        data-testid="evidence"
+        tabIndex={-1}
+        aria-label="選んだ明細の根拠"
+        className="rounded-lg border border-[#b4c8e8] bg-white p-3 outline-none"
+      >
         {l ? (
           <>
             <h3 className="mb-1.5 flex items-center justify-between gap-2 text-(length:--t-m) font-semibold">
@@ -32,7 +48,7 @@ export function EvidencePane({
             <p className="text-slate-600">{l.source.note}</p>
             {l.source.document && <SpecExcerpt source={l.source} />}
             <PriceStrip line={l} />
-            {l.source.kind === "check" && !locked && (
+            {l.source.kind === "check" && onConfirm && (
               <Button variant="outline" className="mt-2" onClick={() => onConfirm(l.id)}>
                 <Check />
                 確認済みにする

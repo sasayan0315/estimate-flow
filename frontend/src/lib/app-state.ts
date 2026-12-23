@@ -23,6 +23,7 @@ export function setDensity(d: Density) {
 /** ヘッダーやガイドから呼ぶ、編集画面側の操作。 */
 export interface EditorHandle {
   estimateId: string;
+  /** 申請後。AIパネルが承認ルートに替わり、ガイドの操作はできない */
   locked: boolean;
   save: () => Promise<boolean>;
   showChat: () => void;

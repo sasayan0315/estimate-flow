@@ -55,6 +55,17 @@ func TestStatusCodes(t *testing.T) {
 		{"一覧の不正なステータス", "GET", "/api/estimates?status=x", "", 422, "validation_failed"},
 		{"詳細", "GET", "/api/estimates/EST-2026-0418", "", 200, ""},
 		{"存在しない見積", "GET", "/api/estimates/none", "", 404, "not_found"},
+		{"一覧の詳細条件", "GET", "/api/estimates?page=2&perPage=5&minAmount=1000000&maxAmount=5000000&assignee=U01&sort=-subtotal", "", 200, ""},
+		{"数値でないページ", "GET", "/api/estimates?page=x", "", 422, "validation_failed"},
+		{"0件ずつ", "GET", "/api/estimates?perPage=0", "", 422, "validation_failed"},
+		{"ダッシュボード", "GET", "/api/dashboard", "", 200, ""},
+		{"ルートの事前確認", "POST", "/api/estimates/EST-2026-0418/approval-preview", `{"lines":[]}`, 200, ""},
+		{"承認", "POST", "/api/estimates/EST-2026-0408/approve", `{"version":1}`, 200, ""},
+		{"古い版での承認", "POST", "/api/estimates/EST-2026-0408/approve", `{"version":1}`, 409, "version_conflict"},
+		{"コメントなしの差戻し", "POST", "/api/estimates/EST-2026-0403/reject", `{"version":1}`, 422, "validation_failed"},
+		{"差戻し", "POST", "/api/estimates/EST-2026-0403/reject", `{"version":1,"comment":"要再検討"}`, 200, ""},
+		{"承認前の顧客提出", "POST", "/api/estimates/EST-2026-0396/mark-sent", `{"version":1}`, 409, "invalid_state"},
+		{"顧客提出", "POST", "/api/estimates/EST-2026-0415/mark-sent", `{"version":1}`, 200, ""},
 		{"存在しないAPI", "GET", "/api/unknown", "", 404, "not_found"},
 		{"メソッド違い", "DELETE", "/api/estimates/EST-2026-0418", "", 405, "method_not_allowed"},
 		{"新規作成", "POST", "/api/estimates", `{"title":"新規","customerId":"C001","assigneeId":"U01","kind":"office","issueDate":"2026-04-01","validUntil":"2026-04-30"}`, 201, ""},
@@ -101,7 +112,7 @@ func TestSubmitRequiresExceptionReason(t *testing.T) {
 		t.Errorf("error = %v", e)
 	}
 	rec, body = do(t, h, "POST", path, `{"version":1,"exceptionReason":"継続取引のため"}`)
-	if rec.Code != 200 || body["status"] != "pending" || body["exceptionReason"] != "継続取引のため" {
+	if rec.Code != 200 || body["status"] != "pending_approval" || body["exceptionReason"] != "継続取引のため" {
 		t.Errorf("申請結果 = %d %v", rec.Code, body["status"])
 	}
 }

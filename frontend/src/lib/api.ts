@@ -2,11 +2,13 @@ import { pushLog } from "@/lib/api-log";
 import type {
   AIAction,
   AIResult,
+  Dashboard,
   Estimate,
   EstimateList,
   FieldError,
   Line,
   Masters,
+  RoutePreview,
   Status,
   Violation,
 } from "@/lib/types";
@@ -120,12 +122,10 @@ const at = (id: string) => `/api/estimates/${encodeURIComponent(id)}`;
 
 export const api = {
   masters: () => request<Masters>("GET", "/api/masters"),
-  list: (q: string, status: string, signal?: AbortSignal) => {
-    const p = new URLSearchParams();
-    if (q) p.set("q", q);
-    if (status) p.set("status", status);
-    return request<EstimateList>("GET", `/api/estimates${p.size ? `?${p}` : ""}`, undefined, signal);
-  },
+  dashboard: (signal?: AbortSignal) => request<Dashboard>("GET", "/api/dashboard", undefined, signal),
+  /** query は toQuery（lib/list-filter.ts）が作る。画面のURLと同じ項目名にそろえている。 */
+  list: (query: string, signal?: AbortSignal) =>
+    request<EstimateList>("GET", `/api/estimates${query && `?${query}`}`, undefined, signal),
   get: (id: string, signal?: AbortSignal) => request<Estimate>("GET", at(id), undefined, signal),
   create: (input: NewEstimate) => request<Estimate>("POST", "/api/estimates", input),
   save: (id: string, version: number, draft: EstimateDraft) =>
@@ -135,6 +135,13 @@ export const api = {
   submit: (id: string, version: number, exceptionReason: string) =>
     request<Estimate>("POST", `${at(id)}/submit`, { version, exceptionReason }),
   withdraw: (id: string) => request<Estimate>("POST", `${at(id)}/withdraw`),
+  previewRoute: (id: string, lines: Line[]) =>
+    request<RoutePreview>("POST", `${at(id)}/approval-preview`, { lines: lines.map(toLinePayload) }),
+  approve: (id: string, version: number, comment: string) =>
+    request<Estimate>("POST", `${at(id)}/approve`, { version, comment }),
+  reject: (id: string, version: number, comment: string) =>
+    request<Estimate>("POST", `${at(id)}/reject`, { version, comment }),
+  markSent: (id: string, version: number) => request<Estimate>("POST", `${at(id)}/mark-sent`, { version }),
   reset: () => request<{ restored: number; ids: string[] }>("POST", "/api/demo/reset"),
 };
 

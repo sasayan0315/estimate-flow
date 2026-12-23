@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, RotateCcw, Save, Send, ShieldAlert } from "lucide-react";
+import { FileText, Save, Send, Undo2 } from "lucide-react";
 import { StatusBadge } from "@/components/estimate/badges";
 import { CellTip } from "@/components/form/cell-tip";
 import { Combobox } from "@/components/form/combobox";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { EstimateDraft } from "@/lib/api";
 import { dirtyStore, guardedMove } from "@/lib/app-state";
 import { showDateTime } from "@/lib/dates";
-import { isLocked, STATUS_LABEL } from "@/lib/estimate";
+import { isLocked, STATUS_LABEL, STATUSES } from "@/lib/estimate";
 import type { Estimate, FieldError, Status } from "@/lib/types";
 
 /** 編集画面の上部。パンくず、案件名と基本情報の入力、保存・申請のボタン。状態は持たず、親へ伝えるだけ。 */
@@ -22,28 +22,24 @@ export function EstimateHeader({
   errors,
   dirty,
   saving,
-  withdrawing,
   customers,
   assignees,
   onChange,
   onPdf,
   onSave,
   onSubmit,
-  onWithdraw,
 }: {
   saved: Estimate;
   draft: EstimateDraft;
   errors: FieldError[];
   dirty: boolean;
   saving: boolean;
-  withdrawing: boolean;
   customers: React.ComponentProps<typeof Combobox>["options"];
   assignees: { id: string; name: string }[];
   onChange: (patch: Partial<EstimateDraft>) => void;
   onPdf: () => void;
   onSave: () => void;
   onSubmit: () => void;
-  onWithdraw: () => void;
 }) {
   const router = useRouter();
   const locked = isLocked(saved.status);
@@ -91,21 +87,17 @@ export function EstimateHeader({
               <FileText />
               PDFプレビュー
             </Button>
-            {saved.status !== "submitted" && !locked && (
-              <Button variant="outline" onClick={onSave} loading={saving} disabled={!dirty} className="max-sm:flex-1">
-                {!saving && <Save />}
-                {saving ? "保存中" : "保存"}
-              </Button>
-            )}
-            {saved.status === "pending" ? (
-              <Button variant="outline" onClick={onWithdraw} loading={withdrawing} className="max-sm:flex-1">
-                {!withdrawing && <RotateCcw />}申請を取り下げ
-              </Button>
-            ) : (
-              <Button onClick={onSubmit} disabled={locked || saving} className="max-sm:flex-1">
-                <Send />
-                {locked ? STATUS_LABEL[saved.status] : "承認申請"}
-              </Button>
+            {!locked && (
+              <>
+                <Button variant="outline" onClick={onSave} loading={saving} disabled={!dirty} className="max-sm:flex-1">
+                  {!saving && <Save />}
+                  {saving ? "保存中" : "保存"}
+                </Button>
+                <Button onClick={onSubmit} disabled={saving} className="max-sm:flex-1">
+                  <Send />
+                  承認申請
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -123,11 +115,10 @@ export function EstimateHeader({
                 <StatusBadge status={draft.status} />
               </SelectTrigger>
               <SelectContent position="popper" className="min-w-52">
-                {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
+                {STATUSES.map((s) => (
                   <SelectItem key={s} value={s} disabled={isLocked(s)}>
                     {STATUS_LABEL[s]}
-                    {s === "pending" && "（承認申請で変わります）"}
-                    {s === "submitted" && "（承認後に変わります）"}
+                    {s === "pending_approval" && "（承認申請で変わります）"}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -203,12 +194,14 @@ export function EstimateHeader({
             )}
           </span>
         </div>
-        {locked && saved.exceptionReason && (
+        {!locked && saved.rejection && (
           <p className="mt-1.5 flex items-start gap-1.5 rounded bg-warn-soft px-2 py-1 text-(length:--t-b) text-warn">
-            <ShieldAlert className="mt-0.5 size-3.5 flex-none" />
-            <span>
-              <b>例外承認の理由：</b>
-              {saved.exceptionReason}
+            <Undo2 className="mt-0.5 size-3.5 flex-none" />
+            <span className="min-w-0 wrap-anywhere">
+              <b>
+                {saved.rejection.role} {saved.rejection.person}から差戻し（{showDateTime(saved.rejection.at)}）：
+              </b>
+              {saved.rejection.comment}
             </span>
           </p>
         )}

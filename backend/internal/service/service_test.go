@@ -55,37 +55,6 @@ func fieldCodes(t *testing.T, err error) []string {
 	return out
 }
 
-func TestListFilters(t *testing.T) {
-	s := newService(t)
-	tests := []struct {
-		name, q string
-		status  domain.Status
-		want    int
-		all     int
-	}{
-		{"全件", "", "", 12, 12},
-		{"ステータス", "", domain.StatusSubmitted, 5, 12},
-		{"全角数字と全角空白のAND検索", "０４１８　サンプル", "", 1, 1},
-		{"担当者は空白なしでも一致", "青木はな", "", 4, 4},
-		{"検索とステータスの併用", "モックストア", domain.StatusDraft, 1, 2},
-		{"該当なし", "存在しない案件", "", 0, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r, err := s.List(tt.q, tt.status)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(r.Items) != tt.want || r.Counts["all"] != tt.all {
-				t.Errorf("件数 = %d（全体 %d）, want %d（%d）", len(r.Items), r.Counts["all"], tt.want, tt.all)
-			}
-		})
-	}
-	if _, err := s.List("", "unknown"); err == nil {
-		t.Error("不正なステータスはエラーにする")
-	}
-}
-
 func TestSaveRecalculates(t *testing.T) {
 	s := newService(t)
 	e := get(t, s, mainID)
@@ -141,9 +110,9 @@ func TestSaveVersionAndState(t *testing.T) {
 	if _, err := s.Save("none", in); !errors.Is(err, ErrNotFound) {
 		t.Errorf("存在しない見積の保存 = %v", err)
 	}
-	in.Version, in.Status = 2, domain.StatusSubmitted
+	in.Version, in.Status = 2, domain.StatusSent
 	if _, err := s.Save(mainID, in); err == nil {
-		t.Error("保存で提出済にはできない")
+		t.Error("保存で顧客提出済にはできない")
 	}
 }
 
@@ -200,17 +169,6 @@ func TestSubmitRules(t *testing.T) {
 				t.Error("失敗時にステータスを変えない")
 			}
 		})
-	}
-}
-
-func TestWithdraw(t *testing.T) {
-	s := newService(t)
-	e, err := s.Withdraw("EST-2026-0414")
-	if err != nil || e.Status != domain.StatusDraft || e.ExceptionReason != "" {
-		t.Errorf("取り下げ = %s %q %v", e.Status, e.ExceptionReason, err)
-	}
-	if _, err := s.Withdraw(mainID); !errors.Is(err, ErrInvalidState) {
-		t.Errorf("承認待ち以外の取り下げ = %v", err)
 	}
 }
 
@@ -353,7 +311,7 @@ func TestReset(t *testing.T) {
 	if _, err := s.Save(mainID, in); err != nil {
 		t.Fatal(err)
 	}
-	if r := s.Reset(); r.Restored != 12 || len(r.IDs) != 12 || !slices.Contains(r.IDs, mainID) {
+	if r := s.Reset(); r.Restored != 28 || len(r.IDs) != 28 || !slices.Contains(r.IDs, mainID) {
 		t.Errorf("Reset = %+v", r)
 	}
 	if !reflect.DeepEqual(before, get(t, s, mainID)) {

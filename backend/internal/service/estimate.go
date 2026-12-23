@@ -3,11 +3,8 @@ package service
 
 import (
 	"errors"
-	"fmt"
-	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"estimateflow/internal/domain"
 	"estimateflow/internal/store"
@@ -54,69 +51,6 @@ func (s *Service) Reset() ResetResult {
 		r.IDs = append(r.IDs, e.ID)
 	}
 	return r
-}
-
-// Summary は一覧1行分。明細は含めない。
-type Summary struct {
-	ID           string        `json:"id"`
-	Title        string        `json:"title"`
-	CustomerName string        `json:"customerName"`
-	AssigneeName string        `json:"assigneeName"`
-	Kind         string        `json:"kind"`
-	Status       domain.Status `json:"status"`
-	Subtotal     int64         `json:"subtotal"`
-	Margin       *float64      `json:"margin"`
-	LineCount    int           `json:"lineCount"`
-	AILineCount  int           `json:"aiLineCount"`
-	CheckCount   int           `json:"checkCount"`
-	IssueDate    string        `json:"issueDate"`
-	UpdatedAt    time.Time     `json:"updatedAt"`
-}
-
-// ListResult は一覧の結果。Counts はステータス絞り込み前の件数。
-type ListResult struct {
-	Items       []Summary      `json:"items"`
-	Counts      map[string]int `json:"counts"`
-	SubtotalSum int64          `json:"subtotalSum"`
-}
-
-// List は空白区切りのAND検索とステータスで絞り込む。
-func (s *Service) List(q string, status domain.Status) (ListResult, error) {
-	if status != "" && !status.Valid() {
-		return ListResult{}, invalid("status", "invalid", "ステータスの指定が正しくありません")
-	}
-	terms := strings.Fields(normalize(q))
-	res := ListResult{Items: []Summary{}, Counts: map[string]int{"all": 0}}
-	for _, st := range domain.Statuses {
-		res.Counts[string(st)] = 0
-	}
-	for _, e := range s.repo.List() {
-		text := normalize(strings.Join([]string{e.ID, e.Title, e.CustomerName, e.AssigneeName, strings.ReplaceAll(e.AssigneeName, " ", "")}, " "))
-		if slices.ContainsFunc(terms, func(t string) bool { return !strings.Contains(text, t) }) {
-			continue
-		}
-		res.Counts["all"]++
-		res.Counts[string(e.Status)]++
-		if status != "" && e.Status != status {
-			continue
-		}
-		sum := Summary{
-			ID: e.ID, Title: e.Title, CustomerName: e.CustomerName, AssigneeName: e.AssigneeName, Kind: e.Kind,
-			Status: e.Status, Subtotal: e.Totals.Subtotal, Margin: e.Totals.Margin, LineCount: len(e.Lines),
-			IssueDate: e.IssueDate, UpdatedAt: e.UpdatedAt,
-		}
-		for _, l := range e.Lines {
-			switch l.Source.Kind {
-			case domain.SourceAI, domain.SourcePast:
-				sum.AILineCount++
-			case domain.SourceCheck:
-				sum.CheckCount++
-			}
-		}
-		res.Items = append(res.Items, sum)
-		res.SubtotalSum += e.Totals.Subtotal
-	}
-	return res, nil
 }
 
 // Get は見積1件を返す。
@@ -197,7 +131,7 @@ func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 		cust, who, refErrs := s.resolveRefs(in.CustomerID, in.AssigneeID)
 		errs = append(errs, refErrs...)
 		if !in.Status.Valid() || in.Status.Locked() {
-			errs = append(errs, domain.FieldError{Field: "status", Code: "invalid", Message: "承認待ち・提出済へは、承認申請から進めてください"})
+			errs = append(errs, domain.FieldError{Field: "status", Code: "invalid", Message: "承認待ち以降のステータスへは、承認申請から進めてください"})
 		}
 		lines := s.resolveLines(*e, in.Lines)
 		errs = append(errs, domain.ValidateLines(lines, len(e.Categories))...)
@@ -209,59 +143,6 @@ func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 		e.AssigneeID, e.AssigneeName = who.ID, who.Name
 		e.Lines = lines
 		e.Recalc()
-		s.touch(e)
-		return nil
-	})
-	return e, mapErr(err)
-}
-
-// SubmitInput は承認申請の入力。
-type SubmitInput struct {
-	Version         int    `json:"version"`
-	ExceptionReason string `json:"exceptionReason"`
-}
-
-// Submit は保存済みの内容で承認を申請する。
-// 業務ルールに触れるのに理由がなければ ExceptionReasonRequiredError を返す。
-// 判定は画面から届いた値ではなく、保存済みの明細を計算し直した結果で行う。
-func (s *Service) Submit(id string, in SubmitInput) (domain.Estimate, error) {
-	reason := strings.TrimSpace(in.ExceptionReason)
-	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
-		if err := editable(e, in.Version); err != nil {
-			return err
-		}
-		if len(e.Lines) == 0 {
-			return invalid("lines", "required", "明細を1行以上入力してください")
-		}
-		e.Recalc()
-		if errs := domain.ValidateLines(e.Lines, len(e.Categories)); len(errs) > 0 {
-			return &ValidationError{Fields: errs}
-		}
-		if e.Approval.RequiresReason && reason == "" {
-			return &ExceptionReasonRequiredError{Violations: e.Approval.Violations}
-		}
-		if utf8.RuneCountInString(reason) > domain.MaxReason {
-			return invalid("exceptionReason", "too_long", fmt.Sprintf("理由は%d文字以内で入力してください", domain.MaxReason))
-		}
-		e.ExceptionReason = ""
-		if e.Approval.RequiresReason {
-			e.ExceptionReason = reason
-		}
-		e.Status = domain.StatusPending
-		s.touch(e)
-		return nil
-	})
-	return e, mapErr(err)
-}
-
-// Withdraw は承認待ちの申請を取り下げ、編集できる状態に戻す。
-func (s *Service) Withdraw(id string) (domain.Estimate, error) {
-	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
-		if e.Status != domain.StatusPending {
-			return ErrInvalidState
-		}
-		e.Status = domain.StatusDraft
-		e.ExceptionReason = ""
 		s.touch(e)
 		return nil
 	})

@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
   },
   async redirects() {
-    return [{ source: "/", destination: "/estimates", permanent: false }];
+    return [{ source: "/", destination: "/dashboard", permanent: false }];
   },
   turbopack: {
     rules: {

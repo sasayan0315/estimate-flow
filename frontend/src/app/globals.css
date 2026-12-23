@@ -108,7 +108,7 @@
   --c-p: 84px;
   --c-a: 80px;
   --c-r: 48px;
-  --c-b: 82px;
+  --c-b: 92px;
   --c-o: 68px;
   --work-cols: minmax(0, 1fr) clamp(330px, 32.5%, 460px);
 }
@@ -149,7 +149,7 @@
   --c-p: 92px;
   --c-a: 92px;
   --c-r: 58px;
-  --c-b: 90px;
+  --c-b: 102px;
   --c-o: 78px;
 }
 
@@ -238,9 +238,20 @@ button.bd {
     box-shadow 0.12s,
     transform 0.12s;
 }
+button.bd .go {
+  width: 10px;
+  height: 10px;
+  margin-right: -2px;
+  opacity: 0.75;
+  transition: transform 0.12s;
+}
 button.bd:hover {
   border-color: currentColor;
   box-shadow: 0 0 0 1px currentColor;
+}
+button.bd:hover .go {
+  opacity: 1;
+  transform: translate(1px, -1px);
 }
 button.bd:active {
   transform: scale(0.96);
@@ -489,6 +500,12 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
 @media (max-width: 1439px) {
   :root[data-density="relaxed"] {
     --work-cols: minmax(0, 1fr) 350px;
+    --c-q: 58px;
+    --c-u: 52px;
+    --c-k: 80px;
+    --c-p: 84px;
+    --c-a: 88px;
+    --c-r: 54px;
   }
 }
 
@@ -644,6 +661,18 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
 .list-table tbody tr:hover td {
   background: var(--accent);
 }
+/* タブレット：取引先を縮め、案件名を折り返して読めるようにする */
+@media (min-width: 741px) and (max-width: 1024px) {
+  .list-table td.c-title {
+    line-height: 1.35;
+    white-space: normal;
+  }
+  .list-table td.c-customer {
+    max-width: 9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 740px) {
   .list-table,
   .list-table tbody {
@@ -692,6 +721,17 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
 }
 [data-jump] {
   animation: jump 1.4s ease-out;
+}
+@keyframes spot {
+  0%,
+  55% {
+    border-color: var(--primary);
+    background: var(--accent);
+    box-shadow: 0 0 0 3px rgb(0 102 204 / 0.25);
+  }
+}
+[data-spot] {
+  animation: spot 1.8s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

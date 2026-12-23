@@ -66,6 +66,8 @@ function TourStep({ index }: { index: number }) {
   const card = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const editorId = editor?.estimateId;
+  // 共有データなので、代表案件をほかの人が申請済みにしていることがある。
+  const blocked = !!editor?.locked && index < 3;
 
   // 編集画面の準備ができたら、対象を見える位置へ移す。
   useEffect(() => {
@@ -173,11 +175,16 @@ function TourStep({ index }: { index: number }) {
           </button>
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600">{step.body}</p>
+        {blocked && (
+          <p className="mt-2 rounded bg-warn-soft px-2 py-1 text-xs text-warn">
+            この案件は申請済みのため試せません。「デモ初期化」を押すと最初の状態に戻ります。
+          </p>
+        )}
         {step.action && (
           <Button
             variant="outline"
             className="mt-3 h-8 w-full border-sky-300 bg-sky-50 text-xs text-primary-strong"
-            disabled={editor?.locked && index < 3}
+            disabled={blocked}
             onClick={() => step.action?.run(editor)}
           >
             {step.action.label}
@@ -225,7 +232,7 @@ function TourStep({ index }: { index: number }) {
 }
 
 function find(name: string): HTMLElement | null {
-  for (const el of document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)) {
+  for (const el of document.querySelectorAll<HTMLElement>(`[data-tour~="${name}"]`)) {
     if (el.getClientRects().length) return el;
   }
   return null;

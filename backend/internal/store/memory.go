@@ -37,7 +37,7 @@ func NewMemory(now func() time.Time) *Memory {
 	return m
 }
 
-// Reset は12案件の初期データに戻し、件数を返す。
+// Reset は初期データに戻し、件数を返す。
 func (m *Memory) Reset() int {
 	items := seedEstimates(m.Catalog, m.now())
 	m.mu.Lock()

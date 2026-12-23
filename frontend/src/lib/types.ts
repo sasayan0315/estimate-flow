@@ -1,6 +1,6 @@
 // backend/internal/domain・service の JSON と対応する型。
 
-export type Status = "draft" | "ai_draft" | "pending" | "submitted";
+export type Status = "draft" | "ai_draft" | "pending_approval" | "approved" | "sent_to_customer";
 export type SourceKind = "ai" | "past" | "check" | "manual";
 
 export interface Source {
@@ -49,6 +49,34 @@ export interface SimilarCase {
   margin: number;
 }
 
+export interface RouteStep {
+  key: "request" | "manager" | "exception";
+  label: string;
+  role: string;
+  person: string;
+  state: "done" | "current" | "waiting";
+  at: string | null;
+  comment: string;
+}
+
+/** 承認ルート。決め方は Go 側にだけ持つ。 */
+export interface ApprovalRoute {
+  exception: boolean;
+  steps: RouteStep[];
+}
+
+export interface Rejection {
+  role: string;
+  person: string;
+  at: string;
+  comment: string;
+}
+
+export interface RoutePreview {
+  approval: { requiresReason: boolean; violations: Violation[] };
+  route: ApprovalRoute;
+}
+
 export interface Estimate {
   id: string;
   title: string;
@@ -66,6 +94,9 @@ export interface Estimate {
   lines: Line[];
   totals: Totals;
   approval: { requiresReason: boolean; violations: Violation[] };
+  route: ApprovalRoute;
+  rejection: Rejection | null;
+  sentAt: string | null;
   exceptionReason: string;
   version: number;
   updatedAt: string;
@@ -90,8 +121,50 @@ export interface EstimateSummary {
 
 export interface EstimateList {
   items: EstimateSummary[];
-  counts: Record<"all" | Status, number>;
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+  statusCounts: Record<"all" | Status, number>;
   subtotalSum: number;
+}
+
+export interface WaitingItem {
+  id: string;
+  title: string;
+  customerName: string;
+  subtotal: number;
+  stepLabel: string;
+  role: string;
+  person: string;
+  stepNo: number;
+  stepCount: number;
+  since: string;
+}
+
+export interface AttentionItem {
+  id: string;
+  title: string;
+  customerName: string;
+  assigneeName: string;
+  status: Status;
+  checkCount: number;
+  validUntil: string;
+  /** 負なら期限切れ */
+  daysLeft: number;
+  expiring: boolean;
+}
+
+export interface Dashboard {
+  /** YYYY-MM */
+  month: string;
+  monthCount: number;
+  monthTotal: number;
+  monthMargin: number | null;
+  expiringDays: number;
+  pipeline: { status: Status; count: number; subtotal: number }[];
+  waiting: WaitingItem[];
+  attention: AttentionItem[];
 }
 
 export interface Product {
