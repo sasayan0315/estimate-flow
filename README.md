@@ -173,3 +173,7 @@ frontend/
   src/lib                APIクライアント、計算と検証、画面共通の状態
   e2e                    Playwright
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
