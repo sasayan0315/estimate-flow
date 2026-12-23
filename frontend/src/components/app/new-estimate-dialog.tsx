@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Combobox } from "@/components/form/combobox";
 import { DatePicker } from "@/components/form/date-picker";
+import { FormRow } from "@/components/form/form-row";
 import { SelectField } from "@/components/form/select-field";
 import { FailureNotice } from "@/components/patterns/failure-notice";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { api, type NewEstimate } from "@/lib/api";
 import { fieldMessage } from "@/lib/api-client";
 import { addDays, today } from "@/lib/dates";
 import { validateHeader } from "@/lib/estimate";
+import { invalidateMasters } from "@/lib/masters";
 import type { FieldError } from "@/lib/types";
 
 export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
@@ -53,6 +55,7 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
     const res = await run(() => api.create(form), {
       onError: (e) => {
         setServerErrors(e.fields);
+        if (fieldMessage(e.fields, "customerId")) invalidateMasters(); // 選んだ取引先が、入力中に削除されていた
         return e.fields.length > 0; // 欄の下に出せるなら、お知らせは出さない
       },
     });
@@ -72,7 +75,7 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>基本情報を入力します。明細は次の画面で追加します。</DialogDescription>
         </DialogHeader>
         <form onSubmit={create} noValidate className="grid grid-cols-2 gap-x-3 gap-y-3">
-          <Row label="案件名" id="new-title" error={err("title")} wide>
+          <FormRow label="案件名" id="new-title" error={err("title")} wide>
             <Input
               id="new-title"
               autoFocus
@@ -82,8 +85,8 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               placeholder="例：新オフィス 什器一式"
               className="rounded-(--radius-control) md:text-[13px]"
             />
-          </Row>
-          <Row label="取引先" id="new-customer" error={err("customerId")} wide>
+          </FormRow>
+          <FormRow label="取引先" id="new-customer" error={err("customerId")} wide>
             <Combobox
               id="new-customer"
               value={form.customerId}
@@ -94,8 +97,8 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               aria-invalid={!!err("customerId")}
               className="h-8! w-full"
             />
-          </Row>
-          <Row label="案件種別" id="new-kind" error={err("kind")}>
+          </FormRow>
+          <FormRow label="案件種別" id="new-kind" error={err("kind")}>
             <SelectField
               id="new-kind"
               value={form.kind}
@@ -103,8 +106,8 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               options={masters?.kinds.map((k) => ({ value: k.id, label: k.name })) ?? []}
               className="h-8! w-full"
             />
-          </Row>
-          <Row label="担当者" id="new-assignee" error={err("assigneeId")}>
+          </FormRow>
+          <FormRow label="担当者" id="new-assignee" error={err("assigneeId")}>
             <SelectField
               id="new-assignee"
               value={form.assigneeId}
@@ -112,8 +115,8 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               options={assigneeOptions(masters?.assignees ?? [])}
               className="h-8! w-full"
             />
-          </Row>
-          <Row label="見積日" id="new-issue" error={err("issueDate")}>
+          </FormRow>
+          <FormRow label="見積日" id="new-issue" error={err("issueDate")}>
             <DatePicker
               id="new-issue"
               value={form.issueDate}
@@ -121,8 +124,8 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               className="h-8! w-full"
               aria-invalid={!!err("issueDate")}
             />
-          </Row>
-          <Row label="有効期限" id="new-valid" error={err("validUntil")}>
+          </FormRow>
+          <FormRow label="有効期限" id="new-valid" error={err("validUntil")}>
             <DatePicker
               id="new-valid"
               value={form.validUntil}
@@ -133,7 +136,7 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               className="h-8! w-full"
               aria-invalid={!!err("validUntil")}
             />
-          </Row>
+          </FormRow>
           {failure && (
             <div className="col-span-2">
               <FailureNotice failure={failure} />
@@ -150,33 +153,5 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Row({
-  label,
-  id,
-  error,
-  wide,
-  children,
-}: {
-  label: string;
-  id: string;
-  error?: string;
-  wide?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={wide ? "col-span-2" : "min-w-0"}>
-      <label htmlFor={id} className="mb-1 block text-xs font-semibold">
-        {label}
-      </label>
-      {children}
-      {error && (
-        <p role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

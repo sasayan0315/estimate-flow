@@ -37,6 +37,10 @@ func (s *Service) Submit(id string, in SubmitInput) (domain.Estimate, error) {
 		if e.Approval.RequiresReason {
 			e.ExceptionReason = reason
 		}
+		// 取引先名は申請した時点のもので固定する。以後マスタを変えても、承認・提出した見積の宛名は変わらない。
+		if c, ok := s.repo.Customer(e.CustomerID); ok {
+			e.CustomerName = c.Name
+		}
 		e.Route.Submit(s.now(), e.ExceptionReason)
 		e.Status, e.Rejection = domain.StatusPending, nil
 		return nil

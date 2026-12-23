@@ -4,7 +4,9 @@ package store
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
+	"time"
 
 	"estimateflow/internal/domain"
 )
@@ -42,37 +44,23 @@ type Template struct {
 	Cases    []domain.SimilarCase
 }
 
-const lumpSum = "式"
-
 // ScaledQuantity は案件規模に合わせた数量。一式は数量ではなく金額が変わる。
 func (it Item) ScaledQuantity(scale float64) float64 {
-	if it.Unit == lumpSum {
+	if domain.IsLumpSum(it.Unit) {
 		return it.Quantity
 	}
 	return math.Max(1, math.Round(it.Quantity*scale))
 }
 
-// ScaledPrice は案件規模に合わせた単価。
-func (it Item) ScaledPrice(v int64, scale float64) int64 {
-	if it.Unit != lumpSum || scale == 1 {
-		return v
-	}
-	return int64(math.Round(float64(v)*scale/1000)) * 1000
-}
-
 // PastPrices は過去3案件の単価。
 func (it Item) PastPrices(scale float64) []int64 {
-	if it.PastBase == 0 {
-		return []int64{}
-	}
-	base := float64(it.ScaledPrice(it.PastBase, scale))
-	return []int64{domain.RoundPrice(base * 0.95), domain.RoundPrice(base), domain.RoundPrice(base * 1.05)}
+	return domain.PastPrices(it.PastBase, it.Unit, scale)
 }
 
 // Line はカタログ品目から明細を作る。
 func (it Item) Line(id string, scale float64, document string) domain.Line {
 	qty := it.ScaledQuantity(scale)
-	cost, price := it.ScaledPrice(it.UnitCost, scale), it.ScaledPrice(it.UnitPrice, scale)
+	cost, price := domain.ScalePrice(it.UnitCost, it.Unit, scale), domain.ScalePrice(it.UnitPrice, it.Unit, scale)
 	src := domain.Source{Kind: it.Kind, Note: it.Note}
 	if it.Kind == domain.SourceAI || it.Kind == domain.SourceCheck {
 		src.Document = document
@@ -209,6 +197,7 @@ func buildTemplates() []Template {
 	return ts
 }
 
+// customers は取引先マスタの初期データ。
 var customers = []domain.Customer{
 	{ID: "C001", Name: "サンプルワークス株式会社", Kana: "さんぷるわーくす"},
 	{ID: "C002", Name: "株式会社アオバ商事", Kana: "あおばしょうじ"},
@@ -228,7 +217,8 @@ var assignees = []domain.Assignee{
 
 var units = []string{"台", "脚", "枚", "式", "箱", "組", "本", "個", "m", "m²", "人日"}
 
-// Catalog は読み取り専用のマスタ。
+// Catalog は、画面から編集しないデータ（案件種別・担当者・単位と、AIデモが読むPDF資料と過去実績）。
+// 編集できる取引先と商品は Memory が持つ。
 type Catalog struct {
 	templates []Template
 	items     map[string]Item
@@ -245,7 +235,7 @@ func NewCatalog() *Catalog {
 	return c
 }
 
-// Item は参照キーに対応する品目を返す。
+// Item は参照キーに対応する品目を返す。商品マスタから消した品目でも、過去の実績としては残る。
 func (c *Catalog) Item(key string) (Item, bool) { it, ok := c.items[key]; return it, ok }
 
 // Template は案件種別のひな形を返す。
@@ -258,16 +248,6 @@ func (c *Catalog) Template(kind string) (Template, bool) {
 	return Template{}, false
 }
 
-// Customer は取引先を返す。
-func (c *Catalog) Customer(id string) (domain.Customer, bool) {
-	for _, v := range customers {
-		if v.ID == id {
-			return v, true
-		}
-	}
-	return domain.Customer{}, false
-}
-
 // Assignee は担当者を返す。
 func (c *Catalog) Assignee(id string) (domain.Assignee, bool) {
 	for _, v := range assignees {
@@ -278,17 +258,36 @@ func (c *Catalog) Assignee(id string) (domain.Assignee, bool) {
 	return domain.Assignee{}, false
 }
 
-// Masters は画面に渡す選択肢を組み立てる。
-func (c *Catalog) Masters() domain.Masters {
-	m := domain.Masters{Customers: customers, Assignees: assignees, Units: units, Products: []domain.Product{}}
+// Units は選べる単位を返す。
+func (c *Catalog) Units() []string { return slices.Clone(units) }
+
+// kinds は案件種別の一覧。
+func (c *Catalog) kinds() []domain.EstimateKind {
+	out := make([]domain.EstimateKind, len(c.templates))
+	for i, t := range c.templates {
+		out[i] = t.EstimateKind
+	}
+	return out
+}
+
+func seedCustomers(now time.Time) []domain.Customer {
+	out := slices.Clone(customers)
+	for i := range out {
+		out[i].Version, out[i].UpdatedAt = 1, now
+	}
+	return out
+}
+
+// seedProducts は商品マスタの初期データ。カタログの品目をそのまま商品にする。
+func (c *Catalog) seedProducts(now time.Time) []domain.Product {
+	var out []domain.Product
 	for _, t := range c.templates {
-		m.Kinds = append(m.Kinds, t.EstimateKind)
 		for _, it := range t.Items {
-			m.Products = append(m.Products, domain.Product{
+			out = append(out, domain.Product{
 				ID: it.Key, Kind: t.ID, Category: it.Category, Name: it.Name, Spec: it.Spec, Unit: it.Unit,
-				UnitCost: it.UnitCost, UnitPrice: it.UnitPrice, Past: it.PastPrices(1),
+				UnitCost: it.UnitCost, UnitPrice: it.UnitPrice, Past: it.PastPrices(1), Version: 1, UpdatedAt: now,
 			})
 		}
 	}
-	return m
+	return out
 }

@@ -15,18 +15,18 @@ import (
 type Repository interface {
 	List() []domain.Estimate
 	Get(id string) (domain.Estimate, error)
-	Create(domain.Estimate) (domain.Estimate, error)
+	Create(build func() (domain.Estimate, error)) (domain.Estimate, error)
 	Update(id string, fn func(*domain.Estimate) error) (domain.Estimate, error)
 	Reset() int
 
-	Masters() domain.Masters
 	Item(key string) (store.Item, bool)
 	Template(kind string) (store.Template, bool)
-	Customer(id string) (domain.Customer, bool)
 	Assignee(id string) (domain.Assignee, bool)
+	Units() []string
+	MasterRepository
 }
 
-// Service は見積の業務操作をまとめる。時刻を外から渡すのは、テストで固定するため。
+// Service は見積とマスタの業務操作をまとめる。時刻を外から渡すのは、テストで固定するため。
 type Service struct {
 	repo Repository
 	now  func() time.Time
@@ -45,7 +45,7 @@ type ResetResult struct {
 	ResetAt  time.Time `json:"resetAt"`
 }
 
-// Reset は全案件を初期データへ戻す。
+// Reset は全案件とマスタを初期データへ戻す。
 func (s *Service) Reset() ResetResult {
 	r := ResetResult{Restored: s.repo.Reset(), IDs: []string{}, ResetAt: s.now()}
 	for _, e := range s.repo.List() {
@@ -73,24 +73,26 @@ type CreateInput struct {
 // Create は明細が空の見積を作る。明細は手入力かAIのPDF読み取りで追加する。
 func (s *Service) Create(in CreateInput) (domain.Estimate, error) {
 	in.Title = strings.TrimSpace(in.Title)
-	errs := domain.ValidateHeader(in.Title, in.IssueDate, in.ValidUntil)
-	cust, who, refErrs := s.resolveRefs(in.CustomerID, in.AssigneeID)
-	errs = append(errs, refErrs...)
-	t, ok := s.repo.Template(in.Kind)
-	if !ok {
-		errs = append(errs, domain.FieldError{Field: "kind", Code: "invalid", Message: "案件種別を選択してください"})
-	}
-	if len(errs) > 0 {
-		return domain.Estimate{}, &ValidationError{Fields: errs}
-	}
-	e := domain.Estimate{
-		Title: in.Title, CustomerID: cust.ID, CustomerName: cust.Name, AssigneeID: who.ID, AssigneeName: who.Name,
-		Kind: t.ID, Status: domain.StatusDraft, IssueDate: in.IssueDate, ValidUntil: in.ValidUntil,
-		Categories: t.Categories, SpecDocument: t.Document, SimilarCases: t.Cases,
-		Lines: []domain.Line{}, Version: 1, UpdatedAt: s.now(), Scale: 1,
-	}
-	e.Recalc()
-	e, err := s.repo.Create(e)
+	e, err := s.repo.Create(func() (domain.Estimate, error) {
+		errs := domain.ValidateHeader(in.Title, in.IssueDate, in.ValidUntil)
+		cust, who, refErrs := s.resolveRefs(in.CustomerID, in.AssigneeID)
+		errs = append(errs, refErrs...)
+		t, ok := s.repo.Template(in.Kind)
+		if !ok {
+			errs = append(errs, domain.FieldError{Field: "kind", Code: "invalid", Message: "案件種別を選択してください"})
+		}
+		if len(errs) > 0 {
+			return domain.Estimate{}, &ValidationError{Fields: errs}
+		}
+		e := domain.Estimate{
+			Title: in.Title, CustomerID: cust.ID, CustomerName: cust.Name, AssigneeID: who.ID, AssigneeName: who.Name,
+			Kind: t.ID, Status: domain.StatusDraft, IssueDate: in.IssueDate, ValidUntil: in.ValidUntil,
+			Categories: t.Categories, SpecDocument: t.Document, SimilarCases: t.Cases,
+			Lines: []domain.Line{}, Version: 1, UpdatedAt: s.now(), Scale: 1,
+		}
+		e.Recalc()
+		return e, nil
+	})
 	return e, mapErr(err)
 }
 
@@ -152,20 +154,28 @@ func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 // version を送り忘れた呼び出しは 0 になり、必ず競合になる。
 func (s *Service) mutate(id string, version int, allowed []domain.Status, fn func(*domain.Estimate) error) (domain.Estimate, error) {
 	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
-		if e.Version != version {
-			return ErrVersionConflict
-		}
-		if !slices.Contains(allowed, e.Status) {
-			return ErrInvalidState
-		}
-		if err := fn(e); err != nil {
-			return err
-		}
-		e.Version++
-		e.UpdatedAt = s.now()
-		return nil
+		return revise(&e.Version, &e.UpdatedAt, version, s.now, ErrVersionConflict, func() error {
+			if !slices.Contains(allowed, e.Status) {
+				return ErrInvalidState
+			}
+			return fn(e)
+		})
 	})
 	return e, mapErr(err)
+}
+
+// revise は、版を確かめてから fn で変更し、版と更新日時を進める。見積とマスタの更新が共通で通る。
+// 保管先のロックの中で呼ぶこと。
+func revise(version *int, updatedAt *time.Time, want int, now func() time.Time, conflict error, fn func() error) error {
+	if *version != want {
+		return conflict
+	}
+	if err := fn(); err != nil {
+		return err
+	}
+	*version++
+	*updatedAt = now()
+	return nil
 }
 
 func (s *Service) resolveRefs(customerID, assigneeID string) (domain.Customer, domain.Assignee, []domain.FieldError) {
@@ -182,24 +192,27 @@ func (s *Service) resolveRefs(customerID, assigneeID string) (domain.Customer, d
 }
 
 // resolveLines は入力に過去単価を結び付けて再計算する。
-// 保存済みの行は保存時の参照キーを優先し、画面側で外しても過去最高単価の判定を逃れられないようにする。
+//
+// 保存済みの行は、保存したときの参照キーと過去単価を引き継ぐ。画面側でキーを外しても過去最高単価の判定を
+// 逃れられず、あとから商品マスタを変えても、すでに作った見積の判定は変わらない。
 func (s *Service) resolveLines(e domain.Estimate, in []LineInput) []domain.Line {
-	stored := make(map[string]string, len(e.Lines))
+	stored := make(map[string]domain.Line, len(e.Lines))
 	for _, l := range e.Lines {
-		stored[l.ID] = l.CatalogKey
+		stored[l.ID] = l
 	}
 	out := make([]domain.Line, len(in))
 	for i, v := range in {
-		key := v.CatalogKey
-		if k, ok := stored[v.ID]; ok {
-			key = k
-		}
 		l := domain.Line{
 			ID: v.ID, Category: v.Category, Name: strings.TrimSpace(v.Name), Spec: strings.TrimSpace(v.Spec),
 			Quantity: v.Quantity, Unit: v.Unit, UnitCost: v.UnitCost, UnitPrice: v.UnitPrice, Source: v.Source,
 		}
-		if it, ok := s.repo.Item(key); ok {
-			l.CatalogKey, l.PastPrices = key, it.PastPrices(e.Scale)
+		if old, ok := stored[v.ID]; ok {
+			l.CatalogKey, l.PastPrices = old.CatalogKey, slices.Clone(old.PastPrices)
+		} else if p, ok := s.repo.Product(v.CatalogKey); ok {
+			l.CatalogKey, l.PastPrices = p.ID, p.PastPricesAt(e.Scale)
+		} else if it, ok := s.repo.Item(v.CatalogKey); ok {
+			// AIがPDF資料から読み取った品目は、商品マスタから消えていても過去の実績と比べる。
+			l.CatalogKey, l.PastPrices = it.Key, it.PastPrices(e.Scale)
 		}
 		l.Recalc()
 		out[i] = l

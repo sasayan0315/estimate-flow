@@ -61,10 +61,13 @@ var seedRows = []seedRow{
 const lastSeedNumber = 418
 
 func seedEstimates(c *Catalog, now time.Time) []domain.Estimate {
+	names := make(map[string]string, len(customers))
+	for _, v := range customers {
+		names[v.ID] = v.Name
+	}
 	out := make([]domain.Estimate, 0, len(seedRows))
 	for i, r := range seedRows {
 		t, _ := c.Template(r.kind)
-		cust, _ := c.Customer(r.customer)
 		who, _ := c.Assignee(r.assignee)
 		family, _, _ := strings.Cut(who.Name, " ")
 		// 時刻も少しずつずらし、更新日時の並びが番号順だけで決まらないようにする。
@@ -72,7 +75,7 @@ func seedEstimates(c *Catalog, now time.Time) []domain.Estimate {
 
 		e := domain.Estimate{
 			ID: "EST-2026-" + r.no, Title: r.title,
-			CustomerID: cust.ID, CustomerName: cust.Name, AssigneeID: who.ID, AssigneeName: who.Name,
+			CustomerID: r.customer, CustomerName: names[r.customer], AssigneeID: who.ID, AssigneeName: who.Name,
 			Kind: r.kind, Status: r.status,
 			IssueDate: updated.Format(time.DateOnly), ValidUntil: updated.AddDate(0, 0, 30).Format(time.DateOnly),
 			Categories: t.Categories, SpecDocument: t.Document, SimilarCases: t.Cases,

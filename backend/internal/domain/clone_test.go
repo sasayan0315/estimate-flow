@@ -54,13 +54,19 @@ func checkNotShared(t *testing.T, path string, a, b reflect.Value) {
 	}
 }
 
-// 項目を足したときの Clone の書き忘れを、型をたどって見つける。
+// 項目を足したときの Clone の書き忘れを、型をたどって見つける。保管する型を増やしたら、ここに1行足す。
 func TestCloneSharesNothing(t *testing.T) {
-	var e Estimate
-	fill(reflect.ValueOf(&e).Elem())
-	c := e.Clone()
-	if !reflect.DeepEqual(e, c) {
+	t.Run("Estimate", testClone[Estimate])
+	t.Run("Customer", testClone[Customer])
+	t.Run("Product", testClone[Product])
+}
+
+func testClone[T interface{ Clone() T }](t *testing.T) {
+	var v T
+	fill(reflect.ValueOf(&v).Elem())
+	c := v.Clone()
+	if !reflect.DeepEqual(v, c) {
 		t.Fatal("複製で値が変わっている")
 	}
-	checkNotShared(t, "Estimate", reflect.ValueOf(e), reflect.ValueOf(c))
+	checkNotShared(t, reflect.TypeFor[T]().Name(), reflect.ValueOf(v), reflect.ValueOf(c))
 }

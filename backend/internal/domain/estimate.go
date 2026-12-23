@@ -203,6 +203,17 @@ func (e *Estimate) Recalc() {
 	}
 }
 
+// ProductIDs は明細が参照している商品の番号。同じ商品を何行で使っていても1つにまとめる。
+func (e Estimate) ProductIDs() []string {
+	var out []string
+	for _, l := range e.Lines {
+		if l.CatalogKey != "" && !slices.Contains(out, l.CatalogKey) {
+			out = append(out, l.CatalogKey)
+		}
+	}
+	return out
+}
+
 // Clone は、ポインタとスライスの先まで複製した別の値を返す。
 //
 // 構造体の代入は浅いコピーで、ポインタとスライスの中身は元と共有される。共有したまま外へ渡すと、

@@ -9,6 +9,7 @@ test("失敗の種類から、利用者が次に取れる行動を決める", ()
   expect(recovery(0, "network")).toBe("retry");
   expect(recovery(500, "internal")).toBe("retry");
   expect(recovery(422, "validation_failed")).toBe("fix");
+  expect(recovery(409, "in_use")).toBe("fix");
   expect(recovery(409, "limit_reached")).toBe("fix"); // 同じ409でも、読み込み直しでは直らない
 });
 

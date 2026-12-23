@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { parseNumber } from "@/lib/format";
 
-/** 数値セル。入力中は打った文字をそのまま見せ、離れるとカンマ区切りに整える。 */
+/** 数値の入力欄。既定は表のセルの見た目で、フォームに置くときは className で変える。入力中は打った文字をそのまま見せ、離れるとカンマ区切りに整える。 */
 export function NumberCell({
   value,
   onChange,
   decimals = 0,
+  className = "cell",
   ...props
 }: {
   value: number | null;
@@ -22,7 +23,7 @@ export function NumberCell({
       type="text"
       inputMode="decimal"
       autoComplete="off"
-      className="cell"
+      className={className}
       value={text ?? shown}
       onFocus={(e) => {
         setText(shown); // 表示を変えると選択範囲が外れるため、カンマ付きのまま編集に入る

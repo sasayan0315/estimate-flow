@@ -1,38 +1,8 @@
-import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { cell, expect, MAIN, open, overflowing, row, rows, test, toast } from "./fixtures";
 
-/** JSエラーとコンソールエラーを集め、1件でもあれば失敗にする。通信の失敗を示すログは、異常系の確認で意図的に出すため除く。 */
-const test = base.extend<{ jsErrors: string[] }>({
-  jsErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(String(e)));
-      page.on("console", (m) => {
-        if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text());
-      });
-      await use(errors);
-      expect(errors, "JSエラー").toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-const MAIN = "/estimates/EST-2026-0418";
-
-test.beforeEach(async ({ request }) => {
-  expect((await request.post("/api/demo/reset")).ok()).toBeTruthy();
-});
-
-const cell = (page: Page, line: string, field: string) => page.locator(`[data-cell="${line}:${field}"]`);
-const row = (page: Page, line: string) => page.locator(`[data-row="${line}"]`);
-const toast = (page: Page, text: string | RegExp) => page.locator("[data-sonner-toast]").filter({ hasText: text });
-/** 一覧の行。読み込みが終わってから数える。 */
-const rows = (page: Page) => page.locator(".list-table tbody tr");
 const routeStep = (page: Page, title: string) =>
   page.getByRole("list", { name: "承認ルート" }).getByRole("listitem").filter({ hasText: title });
-async function open(page: Page, path = MAIN) {
-  await page.goto(path);
-  await expect(page.locator("tr.ln").first()).toBeVisible();
-}
 
 test("ダッシュボード：サマリー・パイプラインから一覧へ・要対応から詳細へ", async ({ page }) => {
   await page.goto("/");
@@ -696,7 +666,7 @@ test("明細行の追加：右上と最下部のボタンから分類を選ん�
 
 test("大画面では1440pxで中央に収まる", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 });
-  for (const path of ["/dashboard", "/estimates", MAIN]) {
+  for (const path of ["/dashboard", "/estimates", "/masters", "/masters?tab=items", MAIN]) {
     await page.goto(path);
     await expect(page.locator("tbody tr, main li").first()).toBeVisible();
     for (const box of [
@@ -709,7 +679,7 @@ test("大画面では1440pxで中央に収まる", async ({ page }) => {
 });
 
 test("公開デモの案内を、一覧でも編集画面でも常に表示する", async ({ page }) => {
-  for (const path of ["/dashboard", "/estimates", MAIN]) {
+  for (const path of ["/dashboard", "/estimates", "/masters", "/masters?tab=items", MAIN]) {
     await page.goto(path);
     await expect(page.locator("tbody tr, main li").first()).toBeVisible();
     await expect(page.getByText("公開デモ環境（共有データ・実データ入力禁止）")).toBeInViewport({ ratio: 1 });
@@ -733,29 +703,31 @@ test("Goサーバーへ CORS で直接アクセスできる", async ({ request }
   expect(res.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
 });
 
-for (const width of [390, 768, 1024, 1280, 1920]) {
+for (const width of [390, 640, 768, 1024, 1280, 1440, 1920]) {
   test(`幅${width}pxで横にはみ出さない`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    for (const path of ["/dashboard", "/estimates", MAIN]) {
+    for (const path of ["/dashboard", "/estimates", "/masters", "/masters?tab=items", MAIN]) {
       await page.goto(path);
       await expect(page.locator("tbody tr, main li").first()).toBeVisible();
       for (const density of ["高密度", "ゆったり"]) {
         await page.getByRole("button", { name: new RegExp(density) }).click();
-        const over = await page.evaluate(() => {
-          const out: string[] = [];
-          const root = document.getElementById("scroll-root")!;
-          if (document.documentElement.scrollWidth > innerWidth) out.push("html");
-          if (root.scrollWidth > root.clientWidth) out.push("scroll-root");
-          for (const sel of ["header", "main > div", ".page", ".panel", '[data-testid="lines"]']) {
-            document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
-              if (el.getBoundingClientRect().right > innerWidth + 0.5 || el.scrollWidth > el.clientWidth + 1)
-                out.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
-            });
-          }
-          return out;
-        });
+        const over = await overflowing(page);
         expect(over, `${path} ${density}`).toEqual([]);
       }
     }
   });
 }
+
+test("ヘッダーは、未保存の表示が出ていても幅360px以上ではみ出さない", async ({ page }) => {
+  await open(page);
+  await cell(page, "L01", "quantity").fill("9");
+  await expect(page.getByTestId("dirty-badge")).toBeVisible();
+  for (const width of [360, 390, 640, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const density of ["高密度", "ゆったり"]) {
+      await page.getByRole("button", { name: new RegExp(density) }).click();
+      const header = page.locator("header");
+      expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth), `${width}px ${density}`).toBe(0);
+    }
+  }
+});

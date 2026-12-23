@@ -41,7 +41,7 @@ type Priced = Pick<Line, "quantity" | "unitPrice" | "unitCost">;
 const lineAmount = (l: Priced, unit: "unitPrice" | "unitCost") => Math.round((l.quantity ?? 0) * (l[unit] ?? 0));
 export const amountOf = (l: Line) => lineAmount(l, "unitPrice");
 /** 粗利率。原価が未入力なら null（0円とみなすと100%に見えてしまうため）。 */
-export const marginOf = (l: Line) =>
+export const marginOf = (l: Pick<Line, "unitPrice" | "unitCost">) =>
   l.unitPrice !== null && l.unitPrice > 0 && l.unitCost !== null ? (l.unitPrice - l.unitCost) / l.unitPrice : null;
 export const isBelowCost = (l: Line) => l.unitPrice !== null && l.unitCost !== null && l.unitPrice < l.unitCost;
 export const pastMaxOf = (l: Line) => (l.pastPrices.length ? Math.max(...l.pastPrices) : null);
@@ -95,13 +95,27 @@ export function approvalViolations(lines: Line[]): Violation[] {
   return out;
 }
 
+/** 文字の入力欄1つの検証。長さは前後の空白を除いて数える（サーバーも除いて保存する）。 */
+export function validateText(value: string, field: string, label: string, { required = false } = {}): FieldError[] {
+  const text = value.trim();
+  if (required && !text) return [{ field, code: "required", message: `${label}を入力してください` }];
+  if ([...text].length > MAX_TEXT)
+    return [{ field, code: "too_long", message: `${label}は${MAX_TEXT}文字以内で入力してください` }];
+  return [];
+}
+
+/** 単価の入力欄1つの検証。 */
+export function validatePrice(v: number | null, field: string, label: string): FieldError[] {
+  if (v === null) return [{ field, code: "required", message: `${label}を入力してください` }];
+  if (v < 0) return [{ field, code: "negative", message: `${label}にマイナスは入力できません` }];
+  if (v > MAX_PRICE) return [{ field, code: "too_large", message: `${label}が大きすぎます` }];
+  return [];
+}
+
 export function validateHeader(
   d: Pick<EstimateDraft, "title" | "customerId" | "assigneeId" | "issueDate" | "validUntil">,
 ): FieldError[] {
-  const errs: FieldError[] = [];
-  if (!d.title.trim()) errs.push({ field: "title", code: "required", message: "案件名を入力してください" });
-  else if ([...d.title.trim()].length > MAX_TEXT)
-    errs.push({ field: "title", code: "too_long", message: `案件名は${MAX_TEXT}文字以内で入力してください` });
+  const errs = validateText(d.title, "title", "案件名", { required: true });
   if (!d.customerId) errs.push({ field: "customerId", code: "required", message: "取引先を選択してください" });
   if (!d.assigneeId) errs.push({ field: "assigneeId", code: "required", message: "担当者を選択してください" });
   if (!d.issueDate) errs.push({ field: "issueDate", code: "invalid", message: "見積日を選択してください" });
@@ -115,22 +129,15 @@ export function validateHeader(
 export function validateLine(l: Line): FieldError[] {
   const errs: FieldError[] = [];
   const add = (field: string, code: string, message: string) => errs.push({ field, lineId: l.id, code, message });
-  if (!l.name.trim()) add("name", "required", "品名を入力してください");
-  else if ([...l.name.trim()].length > MAX_TEXT) add("name", "too_long", `品名は${MAX_TEXT}文字以内で入力してください`);
-  if ([...l.spec.trim()].length > MAX_TEXT) add("spec", "too_long", `詳細は${MAX_TEXT}文字以内で入力してください`);
+  const own = (list: FieldError[]) => errs.push(...list.map((e) => ({ ...e, lineId: l.id })));
+  own(validateText(l.name, "name", "品名", { required: true }));
+  own(validateText(l.spec, "spec", "詳細"));
   if (l.quantity === null || l.quantity <= 0) add("quantity", "not_positive", "数量は0より大きい値を入力してください");
   else if (l.quantity > MAX_QUANTITY) add("quantity", "too_large", "数量が大きすぎます");
   else if (Math.max(lineAmount(l, "unitPrice"), lineAmount(l, "unitCost")) > MAX_LINE_AMOUNT)
     add("quantity", "amount_too_large", "金額が1兆円以上になります。数量か単価を確認してください");
-  for (const [field, label] of [
-    ["unitCost", "原価単価"],
-    ["unitPrice", "売価単価"],
-  ] as const) {
-    const v = l[field];
-    if (v === null) add(field, "required", `${label}を入力してください`);
-    else if (v < 0) add(field, "negative", `${label}にマイナスは入力できません`);
-    else if (v > MAX_PRICE) add(field, "too_large", `${label}が大きすぎます`);
-  }
+  own(validatePrice(l.unitCost, "unitCost", "原価単価"));
+  own(validatePrice(l.unitPrice, "unitPrice", "売価単価"));
   return errs;
 }
 

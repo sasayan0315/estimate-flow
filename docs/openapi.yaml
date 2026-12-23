@@ -1,0 +1,1148 @@
+openapi: 3.1.1
+info:
+  title: EstimateFlow API
+  version: 1.0.0
+  description: |
+    AI見積管理システム EstimateFlow のAPI。認証のない公開デモで、データは全員で共有します。
+
+    - 保存済みのデータを変える操作は、最後に受け取った `version` を必ず送ります。古ければ `409 version_conflict` です。
+    - エラーはすべて `Error` の形です。送った内容を直せば通るものは `422`、データの状態が合わないものは `409` です。
+    - 金額は円単位の整数、率は 0〜1 の小数（26.9% は 0.269）です。
+
+    考え方は docs/architecture.md の 2.1 と 2.2 にあります。
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://127.0.0.1:8787
+    description: 手元のGoサーバー
+security: []
+tags:
+  - name: system
+    description: 稼働確認とデモの初期化
+  - name: masters
+    description: 選択肢と、取引先・商品のマスタ管理
+  - name: estimates
+    description: 見積の検索・編集・AI提案
+  - name: approval
+    description: 承認申請から顧客提出まで
+
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      summary: 稼働確認
+      responses:
+        "200":
+          description: 稼働中
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/demo/reset:
+    post:
+      operationId: resetDemo
+      tags: [system]
+      summary: 見積とマスタを初期データに戻す
+      description: 本文は不要です。
+      responses:
+        "200":
+          description: 初期化した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResetResult" }
+
+  /api/dashboard:
+    get:
+      operationId: getDashboard
+      tags: [estimates]
+      summary: 今月の集計、ステータス別の件数と金額、要対応の見積
+      responses:
+        "200":
+          description: 集計結果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+
+  /api/masters:
+    get:
+      operationId: getMasters
+      tags: [masters]
+      summary: 画面の選択肢一式
+      responses:
+        "200":
+          description: 取引先・担当者・商品・案件種別・単位
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Masters" }
+
+  /api/masters/clients:
+    get:
+      operationId: listClients
+      tags: [masters]
+      summary: 取引先の一覧（更新が新しい順）
+      parameters:
+        - $ref: "#/components/parameters/MasterQ"
+      responses:
+        "200":
+          description: 条件に合う取引先
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerList" }
+    post:
+      operationId: createClient
+      tags: [masters]
+      summary: 取引先の登録
+      description: 50件まで。超えると `409 limit_reached` です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "201":
+          description: 登録した
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/masters/clients/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ClientId"
+    get:
+      operationId: getClient
+      tags: [masters]
+      summary: 取引先1件
+      responses:
+        "200":
+          description: 取引先
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateClient
+      tags: [masters]
+      summary: 取引先の変更
+      description: 編集中の見積には次の保存か申請で反映されます。申請済みの見積の宛名は変わりません。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerUpdate" }
+      responses:
+        "200":
+          description: 変更した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteClient
+      tags: [masters]
+      summary: 取引先の削除
+      description: 見積で使われていれば `409 in_use` です。
+      parameters:
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/masters/items:
+    get:
+      operationId: listItems
+      tags: [masters]
+      summary: 商品の一覧（更新が新しい順）
+      parameters:
+        - $ref: "#/components/parameters/MasterQ"
+        - name: kind
+          in: query
+          description: 案件種別の番号
+          schema: { type: string, examples: [office] }
+      responses:
+        "200":
+          description: 条件に合う商品
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductList" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      operationId: createItem
+      tags: [masters]
+      summary: 商品の登録
+      description: 100件まで。超えると `409 limit_reached` です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductInput" }
+      responses:
+        "201":
+          description: 登録した
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/masters/items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    get:
+      operationId: getItem
+      tags: [masters]
+      summary: 商品1件
+      responses:
+        "200":
+          description: 商品
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: updateItem
+      tags: [masters]
+      summary: 商品の変更
+      description: 見積の明細は追加したときの値を持つので、既存の見積の金額は変わりません。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductUpdate" }
+      responses:
+        "200":
+          description: 変更した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteItem
+      tags: [masters]
+      summary: 商品の削除
+      description: 見積の明細で使われていれば `409 in_use` です。
+      parameters:
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200": { $ref: "#/components/responses/Deleted" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/estimates:
+    get:
+      operationId: listEstimates
+      tags: [estimates]
+      summary: 見積の検索
+      parameters:
+        - name: q
+          in: query
+          description: 番号・案件名・取引先・担当者。空白区切りはAND
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/Status" }
+        - name: assignee
+          in: query
+          description: 担当者の番号
+          schema: { type: string, examples: [U01] }
+        - name: minAmount
+          in: query
+          description: 税抜の見積金額の下限
+          schema: { type: integer, minimum: 0 }
+        - name: maxAmount
+          in: query
+          description: 税抜の見積金額の上限
+          schema: { type: integer, minimum: 0 }
+        - name: sort
+          in: query
+          description: 先頭の `-` は降順
+          schema:
+            type: string
+            enum: [updatedAt, -updatedAt, subtotal, -subtotal, margin, -margin, id, -id]
+            default: -updatedAt
+        - name: page
+          in: query
+          description: 範囲を超えると最後のページを返す
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: perPage
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: 1ページ分の見積
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstimateList" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      operationId: createEstimate
+      tags: [estimates]
+      summary: 見積の新規作成（明細は空）
+      description: 50件まで。超えると `409 limit_reached` です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EstimateCreate" }
+      responses:
+        "201":
+          description: 作成した
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Estimate" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    get:
+      operationId: getEstimate
+      tags: [estimates]
+      summary: 見積1件
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      operationId: saveEstimate
+      tags: [estimates]
+      summary: 検証と再計算をして保存
+      description: 金額・粗利・過去単価は受け取らず、サーバーが計算します。編集できるのは申請前だけです。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EstimateSave" }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/ai-suggest:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: suggest
+      tags: [estimates]
+      summary: AIの提案（保存はしない）
+      description: 同じ入力に同じ結果を返すデモ用エンジンです。保存済みのデータを変えないので `version` は不要です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AIRequest" }
+      responses:
+        "200":
+          description: 変更案と根拠
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AIResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/approval-preview:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: previewApproval
+      tags: [approval]
+      summary: 未保存の明細で、適用される承認ルートを計算
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              additionalProperties: false
+              properties:
+                lines:
+                  type: array
+                  items: { $ref: "#/components/schemas/LineInput" }
+      responses:
+        "200":
+          description: 承認条件とルート
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalPreview" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/submit:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: submitEstimate
+      tags: [approval]
+      summary: 承認申請
+      description: |
+        保存済みの明細で判定します。粗利率25%未満か過去最高単価超えなら `exceptionReason` が必要で、
+        なければ `422 exception_reason_required` です。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              additionalProperties: false
+              properties:
+                version: { $ref: "#/components/schemas/Version" }
+                exceptionReason: { type: string, maxLength: 500 }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: withdrawEstimate
+      tags: [approval]
+      summary: 申請の取り下げ（承認待ち → 作成中）
+      requestBody: { $ref: "#/components/requestBodies/Review" }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: approveEstimate
+      tags: [approval]
+      summary: いまの段階を承認し、次の段階か承認済へ進める
+      requestBody: { $ref: "#/components/requestBodies/Review" }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/reject:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: rejectEstimate
+      tags: [approval]
+      summary: 差戻し（承認待ち → 作成中）
+      description: "`comment` が空なら `422` です。"
+      requestBody: { $ref: "#/components/requestBodies/Review" }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/{id}/mark-sent:
+    parameters:
+      - $ref: "#/components/parameters/EstimateId"
+    post:
+      operationId: markEstimateSent
+      tags: [approval]
+      summary: 顧客提出済にする（承認済 → 顧客提出済）
+      requestBody: { $ref: "#/components/requestBodies/Review" }
+      responses:
+        "200": { $ref: "#/components/responses/Estimate" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  parameters:
+    EstimateId:
+      name: id
+      in: path
+      required: true
+      description: 見積番号
+      schema: { type: string, examples: [EST-2026-0418] }
+    ClientId:
+      name: id
+      in: path
+      required: true
+      description: 取引先の番号
+      schema: { type: string, examples: [C001] }
+    ItemId:
+      name: id
+      in: path
+      required: true
+      description: 商品の番号
+      schema: { type: string, examples: [office-01] }
+    Version:
+      name: version
+      in: query
+      required: true
+      description: 最後に受け取った版。省略すると版の競合になる
+      schema: { $ref: "#/components/schemas/Version" }
+    MasterQ:
+      name: q
+      in: query
+      description: 番号・名前・よみがな（商品は詳細）。空白区切りはAND
+      schema: { type: string }
+
+  headers:
+    Location:
+      description: 作ったデータのパス
+      schema: { type: string }
+
+  requestBodies:
+    Review:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [version]
+            additionalProperties: false
+            properties:
+              version: { $ref: "#/components/schemas/Version" }
+              comment:
+                type: string
+                maxLength: 500
+                description: 承認と差戻しで使う。差戻しでは必須
+
+  responses:
+    Estimate:
+      description: 操作後の見積
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Estimate" }
+    Deleted:
+      description: 削除した
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Deleted" }
+    NotFound:
+      description: 対象がない（`not_found`）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: |
+        データの状態が合わない。
+
+        - `version_conflict`：ほかの人が先に更新した。読み込み直す
+        - `invalid_state`：いまのステータスではできない。読み込み直す
+        - `in_use`：見積で使われているため削除できない
+        - `limit_reached`：公開デモの件数の上限
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            version_conflict:
+              value:
+                {
+                  error:
+                    {
+                      code: version_conflict,
+                      message: ほかの操作でこの取引先が更新されています。読み込み直してください,
+                    },
+                }
+            in_use:
+              value:
+                {
+                  error:
+                    {
+                      code: in_use,
+                      message: この取引先は見積3件（EST-2026-0418など）で使われているため、削除できません,
+                    },
+                }
+    Unprocessable:
+      description: |
+        送った内容を直せば通る。
+
+        - `validation_failed`：`fields` に、欄ごとの誤りが入る
+        - `exception_reason_required`：例外承認の理由が必要。`violations` に理由が入る
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            validation_failed:
+              value:
+                error:
+                  code: validation_failed
+                  message: 入力内容に誤りがあります
+                  fields: [{ field: name, code: required, message: 取引先名を入力してください }]
+    Error:
+      description: |
+        JSONを読み取れない（`400 invalid_json`）、本文が1MiBを超える（`413 too_large`）、
+        Content-Type が違う（`415 unsupported_media_type`）、サーバーの不具合（`500 internal`）。
+        定義にない項目を送ると `400` です。
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Version:
+      type: integer
+      description: 楽観ロック用の版。更新のたびに1増える
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - validation_failed
+                - exception_reason_required
+                - version_conflict
+                - invalid_state
+                - in_use
+                - limit_reached
+                - not_found
+                - method_not_allowed
+                - invalid_json
+                - too_large
+                - unsupported_media_type
+                - internal
+            message: { type: string, description: 画面にそのまま出せる文言 }
+            fields:
+              type: array
+              items: { $ref: "#/components/schemas/FieldError" }
+            violations:
+              type: array
+              items: { $ref: "#/components/schemas/Violation" }
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: { type: string, examples: [quantity] }
+        lineId: { type: string, description: 明細のエラーのときだけ入る }
+        code: { type: string, examples: [required] }
+        message: { type: string }
+    Violation:
+      type: object
+      description: 例外承認が必要になった理由
+      required: [rule, message]
+      properties:
+        rule: { type: string, enum: [margin_below_threshold, over_past_max] }
+        message: { type: string }
+        lineIds: { type: array, items: { type: string } }
+
+    Health:
+      type: object
+      required: [status, service, uptimeSeconds]
+      properties:
+        status: { type: string, const: ok }
+        service: { type: string, const: estimateflow }
+        uptimeSeconds: { type: integer }
+    ResetResult:
+      type: object
+      required: [restored, ids, resetAt]
+      properties:
+        restored: { type: integer, description: 戻した見積の件数 }
+        ids: { type: array, items: { type: string } }
+        resetAt: { type: string, format: date-time }
+    Deleted:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+
+    Masters:
+      type: object
+      required: [customers, assignees, products, kinds, units]
+      properties:
+        customers: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        assignees:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        products: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [id, name, categories]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              categories: { type: array, items: { type: string } }
+        units: { type: array, items: { type: string } }
+    Customer:
+      type: object
+      required: [id, name, kana, version, updatedAt]
+      properties:
+        id: { type: string, examples: [C001] }
+        name: { type: string }
+        kana: { type: string }
+        version: { $ref: "#/components/schemas/Version" }
+        updatedAt: { type: string, format: date-time }
+    CustomerInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kana: { type: string, maxLength: 120, description: 検索用のよみがな。ひらがな・英数字 }
+    CustomerUpdate:
+      type: object
+      required: [version, name]
+      additionalProperties: false
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        kana: { type: string, maxLength: 120, description: 省略すると空になる }
+    CustomerList:
+      type: object
+      required: [items, usage, total, limit]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        usage: { $ref: "#/components/schemas/Usage" }
+        total: { type: integer, description: 絞り込む前の全件数 }
+        limit: { type: integer, description: 登録できる件数 }
+    Product:
+      type: object
+      required: [id, kind, category, name, spec, unit, unitCost, unitPrice, pastPrices, version, updatedAt]
+      properties:
+        id: { type: string, examples: [office-01] }
+        kind: { type: string, description: 案件種別の番号 }
+        category: { type: integer, description: 案件種別の中の分類（0始まり） }
+        name: { type: string }
+        spec: { type: string }
+        unit: { type: string }
+        unitCost: { type: integer }
+        unitPrice: { type: integer }
+        pastPrices: { type: array, items: { type: integer }, description: 過去案件の単価。編集できない }
+        version: { $ref: "#/components/schemas/Version" }
+        updatedAt: { type: string, format: date-time }
+    ProductInput:
+      type: object
+      required: [kind, category, name, unit, unitCost, unitPrice]
+      additionalProperties: false
+      properties:
+        kind: { type: string }
+        category: { type: integer, minimum: 0 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        spec: { type: string, maxLength: 120 }
+        unit: { type: string, description: "`/api/masters` の `units` のいずれか" }
+        unitCost: { type: integer, minimum: 0, maximum: 99999999 }
+        unitPrice: { type: integer, minimum: 0, maximum: 99999999 }
+    ProductUpdate:
+      type: object
+      required: [version, kind, category, name, unit, unitCost, unitPrice]
+      additionalProperties: false
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        kind: { type: string }
+        category: { type: integer, minimum: 0 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        spec: { type: string, maxLength: 120, description: 省略すると空になる }
+        unit: { type: string }
+        unitCost: { type: integer, minimum: 0, maximum: 99999999 }
+        unitPrice: { type: integer, minimum: 0, maximum: 99999999 }
+    ProductList:
+      type: object
+      required: [items, usage, total, limit]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        usage: { $ref: "#/components/schemas/Usage" }
+        total: { type: integer, description: 絞り込む前の全件数 }
+        limit: { type: integer, description: 登録できる件数 }
+    Usage:
+      type: object
+      description: 番号ごとの、使っている見積の件数。使われていない番号は含まない
+      additionalProperties: { type: integer }
+
+    Status:
+      type: string
+      description: 作成中 → AI下書き → 承認待ち → 承認済 → 顧客提出済
+      enum: [draft, ai_draft, pending_approval, approved, sent_to_customer]
+    SourceKind:
+      type: string
+      description: ai＝PDF資料、past＝過去案件、check＝要確認、manual＝手入力
+      enum: [ai, past, check, manual]
+    Source:
+      type: object
+      description: 明細の根拠
+      required: [kind, note]
+      properties:
+        kind: { $ref: "#/components/schemas/SourceKind" }
+        note: { type: string }
+        document: { type: string }
+        page: { type: integer }
+        excerpt: { type: string }
+    LineInput:
+      type: object
+      required: [id, category, name, quantity, unit, unitCost, unitPrice, source]
+      additionalProperties: false
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64, description: 見積の中で重複しない番号 }
+        catalogKey: { type: string, description: 商品の番号。手入力の行では空 }
+        category: { type: integer, minimum: 0 }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        spec: { type: string, maxLength: 120 }
+        quantity: { type: number, exclusiveMinimum: 0, maximum: 999999 }
+        unit: { type: string, minLength: 1, maxLength: 10 }
+        unitCost:
+          { type: [integer, "null"], minimum: 0, maximum: 99999999, description: null は未入力で、保存はできない }
+        unitPrice:
+          { type: [integer, "null"], minimum: 0, maximum: 99999999, description: null は未入力で、保存はできない }
+        source: { $ref: "#/components/schemas/Source" }
+    Line:
+      type: object
+      required:
+        [
+          id,
+          category,
+          name,
+          spec,
+          quantity,
+          unit,
+          unitCost,
+          unitPrice,
+          source,
+          pastPrices,
+          amount,
+          costAmount,
+          margin,
+          belowCost,
+          overPastMax,
+        ]
+      properties:
+        id: { type: string }
+        catalogKey: { type: string }
+        category: { type: integer }
+        name: { type: string }
+        spec: { type: string }
+        quantity: { type: number }
+        unit: { type: string }
+        unitCost: { type: [integer, "null"] }
+        unitPrice: { type: [integer, "null"] }
+        source: { $ref: "#/components/schemas/Source" }
+        pastPrices: { type: array, items: { type: integer } }
+        amount: { type: integer }
+        costAmount: { type: integer }
+        margin: { type: [number, "null"] }
+        belowCost: { type: boolean }
+        overPastMax: { type: boolean }
+    Totals:
+      type: object
+      required: [subtotal, cost, profit, margin, tax, total]
+      properties:
+        subtotal: { type: integer }
+        cost: { type: integer }
+        profit: { type: integer }
+        margin: { type: [number, "null"], description: 売上が0のとき null }
+        tax: { type: integer, description: 10%。1円未満切り捨て }
+        total: { type: integer }
+    Approval:
+      type: object
+      required: [requiresReason, violations]
+      properties:
+        requiresReason: { type: boolean }
+        violations: { type: array, items: { $ref: "#/components/schemas/Violation" } }
+    Route:
+      type: object
+      description: 承認ルート。申請前は、いま申請した場合の予定
+      required: [exception, steps]
+      properties:
+        exception: { type: boolean }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [key, label, role, person, state, at, comment]
+            properties:
+              key: { type: string, enum: [request, manager, exception] }
+              label: { type: string }
+              role: { type: string }
+              person: { type: string }
+              state: { type: string, enum: [done, current, waiting] }
+              at: { type: [string, "null"], format: date-time }
+              comment: { type: string }
+    ApprovalPreview:
+      type: object
+      required: [approval, route]
+      properties:
+        approval: { $ref: "#/components/schemas/Approval" }
+        route: { $ref: "#/components/schemas/Route" }
+    Estimate:
+      type: object
+      required:
+        [
+          id,
+          title,
+          customerId,
+          customerName,
+          assigneeId,
+          assigneeName,
+          kind,
+          status,
+          issueDate,
+          validUntil,
+          categories,
+          specDocument,
+          similarCases,
+          lines,
+          totals,
+          approval,
+          route,
+          rejection,
+          sentAt,
+          exceptionReason,
+          version,
+          updatedAt,
+          scale,
+        ]
+      properties:
+        id: { type: string, examples: [EST-2026-0418] }
+        title: { type: string }
+        customerId: { type: string }
+        customerName: { type: string, description: 保存か申請をした時点の名前 }
+        assigneeId: { type: string }
+        assigneeName: { type: string }
+        kind: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        issueDate: { type: string, format: date }
+        validUntil: { type: string, format: date }
+        categories: { type: array, items: { type: string } }
+        specDocument: { type: string }
+        similarCases:
+          type: array
+          items:
+            type: object
+            required: [title, similarity, monthsAgo, amount, margin]
+            properties:
+              title: { type: string }
+              similarity: { type: integer }
+              monthsAgo: { type: integer }
+              amount: { type: integer }
+              margin: { type: number }
+        lines: { type: array, items: { $ref: "#/components/schemas/Line" } }
+        totals: { $ref: "#/components/schemas/Totals" }
+        approval: { $ref: "#/components/schemas/Approval" }
+        route: { $ref: "#/components/schemas/Route" }
+        rejection:
+          description: 直近の差戻し。申請し直すと消える
+          type: [object, "null"]
+          required: [role, person, at, comment]
+          properties:
+            role: { type: string }
+            person: { type: string }
+            at: { type: string, format: date-time }
+            comment: { type: string }
+        sentAt: { type: [string, "null"], format: date-time }
+        exceptionReason: { type: string }
+        version: { $ref: "#/components/schemas/Version" }
+        updatedAt: { type: string, format: date-time }
+        scale: { type: number, description: 案件規模（標準=1） }
+    EstimateCreate:
+      type: object
+      required: [title, customerId, assigneeId, kind, issueDate, validUntil]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        customerId: { type: string }
+        assigneeId: { type: string }
+        kind: { type: string }
+        issueDate: { type: string, format: date }
+        validUntil: { type: string, format: date, description: 見積日以降 }
+    EstimateSave:
+      type: object
+      required: [version, title, customerId, assigneeId, status, issueDate, validUntil, lines]
+      additionalProperties: false
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        customerId: { type: string }
+        assigneeId: { type: string }
+        status: { type: string, enum: [draft, ai_draft] }
+        issueDate: { type: string, format: date }
+        validUntil: { type: string, format: date, description: 見積日以降 }
+        lines: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/LineInput" } }
+    EstimateList:
+      type: object
+      required: [items, total, page, perPage, totalPages, statusCounts, subtotalSum]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              [
+                id,
+                title,
+                customerName,
+                assigneeName,
+                kind,
+                status,
+                subtotal,
+                margin,
+                lineCount,
+                aiLineCount,
+                checkCount,
+                issueDate,
+                updatedAt,
+              ]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              customerName: { type: string }
+              assigneeName: { type: string }
+              kind: { type: string }
+              status: { $ref: "#/components/schemas/Status" }
+              subtotal: { type: integer }
+              margin: { type: [number, "null"] }
+              lineCount: { type: integer }
+              aiLineCount: { type: integer }
+              checkCount: { type: integer }
+              issueDate: { type: string, format: date }
+              updatedAt: { type: string, format: date-time }
+        total: { type: integer, description: 条件に合う全件数 }
+        page: { type: integer }
+        perPage: { type: integer }
+        totalPages: { type: integer }
+        statusCounts:
+          type: object
+          description: ステータス以外の条件で絞った件数。`all` は合計
+          required: [all, draft, ai_draft, pending_approval, approved, sent_to_customer]
+          properties:
+            all: { type: integer }
+            draft: { type: integer }
+            ai_draft: { type: integer }
+            pending_approval: { type: integer }
+            approved: { type: integer }
+            sent_to_customer: { type: integer }
+        subtotalSum: { type: integer, description: 条件に合う全件の税抜合計 }
+
+    Dashboard:
+      type: object
+      required: [month, monthCount, monthTotal, monthMargin, expiringDays, pipeline, waiting, attention]
+      properties:
+        month: { type: string, examples: [2026-04] }
+        monthCount: { type: integer }
+        monthTotal: { type: integer }
+        monthMargin: { type: [number, "null"] }
+        expiringDays: { type: integer, description: 期限が近いとみなす日数 }
+        pipeline:
+          type: array
+          items:
+            type: object
+            required: [status, count, subtotal]
+            properties:
+              status: { $ref: "#/components/schemas/Status" }
+              count: { type: integer }
+              subtotal: { type: integer }
+        waiting:
+          type: array
+          items:
+            type: object
+            required: [id, title, customerName, subtotal, stepLabel, role, person, stepNo, stepCount, since]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              customerName: { type: string }
+              subtotal: { type: integer }
+              stepLabel: { type: string }
+              role: { type: string }
+              person: { type: string }
+              stepNo: { type: integer }
+              stepCount: { type: integer }
+              since: { type: string, format: date-time }
+        attention:
+          type: array
+          items:
+            type: object
+            required: [id, title, customerName, assigneeName, status, checkCount, validUntil, daysLeft, expiring]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              customerName: { type: string }
+              assigneeName: { type: string }
+              status: { $ref: "#/components/schemas/Status" }
+              checkCount: { type: integer }
+              validUntil: { type: string, format: date }
+              daysLeft: { type: integer, description: 負なら期限切れ }
+              expiring: { type: boolean }
+
+    AIAction:
+      type: string
+      enum: [extract_pdf, propose_prices, adjust_margin, free_text]
+    AIRequest:
+      type: object
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { $ref: "#/components/schemas/AIAction" }
+        targetMargin:
+          { type: number, minimum: 0.05, maximum: 0.6, default: 0.3, description: adjust_margin の目標粗利率 }
+        prompt: { type: string, description: free_text のときの指示 }
+        lines:
+          type: array
+          description: 未保存の明細。省略すると保存済みの明細を使う
+          items: { $ref: "#/components/schemas/LineInput" }
+    AIResult:
+      type: object
+      required: [action, resolvedAction, message, notes, changes, lines, before, after, approval, overPastMaxCount]
+      properties:
+        action: { $ref: "#/components/schemas/AIAction" }
+        resolvedAction:
+          type: string
+          description: free_text から振り分けた動作
+          enum: [extract_pdf, propose_prices, adjust_margin, quote_fees, list_low_margin, list_checks, unsupported]
+        message: { type: string }
+        notes: { type: array, items: { type: string } }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [type, lineId, lineName, before, after, amountDelta, pastMax, overPastMax, evidence]
+            properties:
+              type: { type: string, enum: [add, update, info] }
+              lineId: { type: string }
+              lineName: { type: string }
+              field: { type: string }
+              before: { type: [integer, "null"] }
+              after: { type: [integer, "null"] }
+              amountDelta: { type: integer }
+              pastMax: { type: [integer, "null"] }
+              overPastMax: { type: boolean }
+              evidence: { $ref: "#/components/schemas/Source" }
+        lines: { type: array, items: { $ref: "#/components/schemas/Line" } }
+        before: { $ref: "#/components/schemas/Totals" }
+        after: { $ref: "#/components/schemas/Totals" }
+        approval: { $ref: "#/components/schemas/Approval" }
+        overPastMaxCount: { type: integer }

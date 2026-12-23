@@ -32,18 +32,28 @@ func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", h.health)
 	mux.HandleFunc("GET /api/masters", h.masters)
+	mux.HandleFunc("GET /api/masters/clients", h.customers)
+	mux.HandleFunc("POST /api/masters/clients", onCreate("/api/masters/clients/", svc.CreateCustomer, domain.Customer.Key))
+	mux.HandleFunc("GET /api/masters/clients/{id}", onGet(svc.Customer))
+	mux.HandleFunc("PUT /api/masters/clients/{id}", onResource(svc.UpdateCustomer))
+	mux.HandleFunc("DELETE /api/masters/clients/{id}", onDelete(svc.DeleteCustomer))
+	mux.HandleFunc("GET /api/masters/items", h.products)
+	mux.HandleFunc("POST /api/masters/items", onCreate("/api/masters/items/", svc.CreateProduct, domain.Product.Key))
+	mux.HandleFunc("GET /api/masters/items/{id}", onGet(svc.Product))
+	mux.HandleFunc("PUT /api/masters/items/{id}", onResource(svc.UpdateProduct))
+	mux.HandleFunc("DELETE /api/masters/items/{id}", onDelete(svc.DeleteProduct))
 	mux.HandleFunc("GET /api/dashboard", h.dashboard)
 	mux.HandleFunc("GET /api/estimates", h.list)
-	mux.HandleFunc("POST /api/estimates", h.create)
-	mux.HandleFunc("GET /api/estimates/{id}", h.get)
-	mux.HandleFunc("PUT /api/estimates/{id}", onEstimate(svc.Save))
-	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", onEstimate(svc.Suggest))
-	mux.HandleFunc("POST /api/estimates/{id}/submit", onEstimate(svc.Submit))
-	mux.HandleFunc("POST /api/estimates/{id}/withdraw", onEstimate(svc.Withdraw))
-	mux.HandleFunc("POST /api/estimates/{id}/approval-preview", onEstimate(svc.PreviewRoute))
-	mux.HandleFunc("POST /api/estimates/{id}/approve", onEstimate(svc.Approve))
-	mux.HandleFunc("POST /api/estimates/{id}/reject", onEstimate(svc.Reject))
-	mux.HandleFunc("POST /api/estimates/{id}/mark-sent", onEstimate(svc.MarkSent))
+	mux.HandleFunc("POST /api/estimates", onCreate("/api/estimates/", svc.Create, func(e domain.Estimate) string { return e.ID }))
+	mux.HandleFunc("GET /api/estimates/{id}", onGet(svc.Get))
+	mux.HandleFunc("PUT /api/estimates/{id}", onResource(svc.Save))
+	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", onResource(svc.Suggest))
+	mux.HandleFunc("POST /api/estimates/{id}/submit", onResource(svc.Submit))
+	mux.HandleFunc("POST /api/estimates/{id}/withdraw", onResource(svc.Withdraw))
+	mux.HandleFunc("POST /api/estimates/{id}/approval-preview", onResource(svc.PreviewRoute))
+	mux.HandleFunc("POST /api/estimates/{id}/approve", onResource(svc.Approve))
+	mux.HandleFunc("POST /api/estimates/{id}/reject", onResource(svc.Reject))
+	mux.HandleFunc("POST /api/estimates/{id}/mark-sent", onResource(svc.MarkSent))
 	mux.HandleFunc("POST /api/demo/reset", h.reset)
 	return timing(log, cors(origins, recoverer(log, jsonFallback(mux))))
 }
@@ -100,26 +110,59 @@ func (h *Handler) dashboard(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.svc.Dashboard())
 }
 
-func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Get(r.PathValue("id"))
+func (h *Handler) customers(w http.ResponseWriter, r *http.Request) {
+	respond(w, http.StatusOK, h.svc.Customers(r.URL.Query().Get("q")), nil)
+}
+
+func (h *Handler) products(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.Products(r.URL.Query().Get("q"), r.URL.Query().Get("kind"))
 	respond(w, http.StatusOK, res, err)
 }
 
-func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
-	in, ok := decode[service.CreateInput](w, r)
-	if !ok {
-		return
+// onGet は1件を返すAPIに共通の入出力。
+func onGet[Out any](op func(id string) (Out, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		res, err := op(r.PathValue("id"))
+		respond(w, http.StatusOK, res, err)
 	}
-	res, err := h.svc.Create(in)
-	if err == nil {
-		w.Header().Set("Location", "/api/estimates/"+res.ID)
-	}
-	respond(w, http.StatusCreated, res, err)
 }
 
-// onEstimate は、本文を受け取って見積1件に操作を行うAPIに共通の入出力。
+// onCreate は新しく1件を作るAPIに共通の入出力。base に番号を続けたものが、作ったデータの場所になる。
+func onCreate[In, Out any](base string, op func(In) (Out, error), id func(Out) string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		in, ok := decode[In](w, r)
+		if !ok {
+			return
+		}
+		res, err := op(in)
+		if err == nil {
+			w.Header().Set("Location", base+id(res))
+		}
+		respond(w, http.StatusCreated, res, err)
+	}
+}
+
+// onDelete は1件を削除するAPIに共通の入出力。
+// 本文のある DELETE は途中のプロキシが本文を捨てることがあるため、版はクエリで受け取る。
+func onDelete(op func(id string, version int) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		version := 0 // 付け忘れは、ほかの更新と同じく版の競合になる
+		if v := r.URL.Query().Get("version"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				respond(w, 0, nil, &service.ValidationError{Fields: []domain.FieldError{{Field: "version", Code: "invalid", Message: "version は整数で指定してください"}}})
+				return
+			}
+			version = n
+		}
+		respond(w, http.StatusOK, map[string]string{"id": id}, op(id, version))
+	}
+}
+
+// onResource は、本文を受け取って見積やマスタ1件に操作を行うAPIに共通の入出力。
 // JSONを読み、パスの id を添えて service を呼び、結果を返す。違いは op だけなので、操作ごとの関数は書かない。
-func onEstimate[In, Out any](op func(id string, in In) (Out, error)) http.HandlerFunc {
+func onResource[In, Out any](op func(id string, in In) (Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if in, ok := decode[In](w, r); ok {
 			res, err := op(r.PathValue("id"), in)
@@ -143,7 +186,7 @@ type errorBody struct {
 // respond は service のエラーをHTTPステータスへ対応付ける唯一の場所。
 //
 //   - 422：内容の問題。入力を直すか、例外承認の理由を添えれば通る。
-//   - 409：状態の問題。版の競合、申請済み、件数の上限など。
+//   - 409：状態の問題。版の競合、申請済み、使用中、件数の上限など。
 func respond(w http.ResponseWriter, status int, body any, err error) {
 	if err == nil {
 		writeJSON(w, status, body)
@@ -151,6 +194,7 @@ func respond(w http.ResponseWriter, status int, body any, err error) {
 	}
 	var ve *service.ValidationError
 	var re *service.ExceptionReasonRequiredError
+	var ue *service.InUseError
 	switch {
 	case errors.As(err, &ve):
 		writeError(w, http.StatusUnprocessableEntity, errorBody{Code: "validation_failed", Message: err.Error(), Fields: ve.Fields})
@@ -159,6 +203,8 @@ func respond(w http.ResponseWriter, status int, body any, err error) {
 			Code: "exception_reason_required", Message: err.Error(), Violations: re.Violations,
 			Fields: []domain.FieldError{{Field: "exceptionReason", Code: "required", Message: err.Error()}},
 		})
+	case errors.As(err, &ue):
+		writeError(w, http.StatusConflict, errorBody{Code: "in_use", Message: err.Error()})
 	case errors.Is(err, service.ErrNotFound):
 		writeError(w, http.StatusNotFound, errorBody{Code: "not_found", Message: err.Error()})
 	case errors.Is(err, service.ErrVersionConflict):

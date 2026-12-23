@@ -23,7 +23,7 @@ AIは提案まで、判断は人。提案の根拠をその場で確かめて直
 
 ## アーキテクチャ
 
-画面やAPIを足すときの決まりごとと手順、本番化するときの拡張ポイントは [設計と開発の決まりごと](docs/architecture.md) にまとめています。
+画面やAPIを足すときの決まりごとと手順、本番化するときの拡張ポイントは [設計と開発の決まりごと](docs/architecture.md) に、APIの入出力は [OpenAPI 3.1 の定義](docs/openapi.yaml) にまとめています。マスタ管理（`/masters`）は、この手順どおりに足した画面の[実例](docs/architecture.md#実例マスタ管理)です。
 
 ```mermaid
 flowchart LR
@@ -105,8 +105,9 @@ sequenceDiagram
 - **高密度 ⇄ ゆったりの切り替え。** 1画面の情報量を重視する日本の業務画面と、確認・閲覧向けの余白を両立させました。寸法はCSSカスタムプロパティだけで切り替わるので、入力中の状態は変わりません。
 - **shadcn/ui を業務画面向けに調整。** 入力欄と自動計算の見分け、Enterと矢印でのセル移動、全角数字の入力、検索できる取引先選択、日付のクイック選択などを加えています。
 - **Goは標準ライブラリだけ。** `net/http` のルーティングと `log/slog` で足りる規模なので、外部依存を持たせていません。
-- **同時編集の保護。** 保存・申請・承認・取下げなど、保存済みの見積を変える操作はすべて `version` を確かめ、古い画面からの操作を `409` で止めます。競合や通信断のときも編集中の内容は残し、読み込み直すか再試行するかを選べます。
-- **テスト。** Goは業務ルールの境目（ちょうど25%、過去最高と同額など）を含めてカバレッジ約94%（`internal/` 以下）。税込金額は同じ計算例をGoと画面の両方のテストで読み、ずれを防ぎます。PlaywrightのE2E 45件で、ダッシュボード・検索とページング・入力検証・AI・2段階と3段階の承認・差戻し・競合・通信断・印刷・画面幅を確認しています。
+- **マスタの変更は、すぐ選択肢に反映し、過去の見積は変えない。** 取引先や商品を登録・編集すると、共有しているキャッシュが失効し、見積編集の検索付き選択欄に再読み込みなしで出ます。明細は追加した時点の単価を、申請済みの見積はその時点の取引先名を持ち続けます。見積で使われているマスタの削除は、使用中の見積番号を添えて `409` で断ります。
+- **同時編集の保護。** 保存・申請・承認・取下げ、マスタの編集と削除など、保存済みのデータを変える操作はすべて `version` を確かめ、古い画面からの操作を `409` で止めます。競合や通信断のときも編集中の内容は残し、読み込み直すか再試行するかを選べます。
+- **テスト。** Goは業務ルールの境目（ちょうど25%、過去最高と同額など）を含めてカバレッジ約95%（`internal/` 以下）。税込金額は同じ計算例をGoと画面の両方のテストで読み、ずれを防ぎます。PlaywrightのE2E 62件で、ダッシュボード・検索とページング・入力検証・AI・2段階と3段階の承認・差戻し・マスタ管理・競合・通信断・印刷・画面幅を確認しています。APIの定義は、Goのルートとの過不足に加え、全APIの実際の応答と一致することもテストします。
 
 ![例外ルートの承認画面。右に縦型の承認ルート図と承認者の操作](docs/approval.png)
 
@@ -119,7 +120,7 @@ make install
 make dev      # http://localhost:3000 （APIは http://127.0.0.1:8787）
 ```
 
-`Ctrl+C` で両方止まります。データはメモリ上にあり、再起動か画面の「デモ初期化」で28案件の初期状態に戻ります。
+`Ctrl+C` で両方止まります。データはメモリ上にあり、再起動か画面の「デモ初期化」で、28案件とマスタが初期状態に戻ります。
 
 | コマンド | 内容 |
 | --- | --- |
@@ -155,14 +156,20 @@ Vercel では Root Directory を `frontend` にし、`BACKEND_URL` にAPIのURL�
 
 記入例は [`backend/.env.example`](backend/.env.example) と [`frontend/.env.example`](frontend/.env.example) にあります。
 
-**デモとしての割り切り：** 認証はなく、データは全員で共有します（画面の下部に常時表示）。使い切られないよう、見積は50件、明細は1件あたり100行までです。インメモリのため、APIは1インスタンスで動かしてください（複数にすると見る先によって内容が変わります）。インスタンスが入れ替わると初期データに戻ります。
+**デモとしての割り切り：** 認証はなく、データは全員で共有します（画面の下部に常時表示）。使い切られないよう、見積は50件、明細は1件あたり100行、取引先は50件、商品は100件（初期データが49件）までです。インメモリのため、APIは1インスタンスで動かしてください（複数にすると見る先によって内容が変わります）。インスタンスが入れ替わると初期データに戻ります。
 
 ## API
+
+入出力の詳しい定義は [`docs/openapi.yaml`](docs/openapi.yaml)（OpenAPI 3.1）にあります。[Swagger Editor](https://editor.swagger.io/) などに貼り付けると、画面で読めます。
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | GET | `/api/health` | 稼働確認 |
 | GET | `/api/masters` | 取引先・商品・担当者・単位・案件種別 |
+| GET / POST | `/api/masters/clients` | 取引先の一覧（`q` で検索）／登録 |
+| GET / PUT / DELETE | `/api/masters/clients/{id}` | 取引先の取得／変更／削除。削除は `?version=` が必要 |
+| GET / POST | `/api/masters/items` | 商品の一覧（`q` `kind` で絞り込み）／登録 |
+| GET / PUT / DELETE | `/api/masters/items/{id}` | 商品の取得／変更／削除。削除は `?version=` が必要 |
 | GET | `/api/dashboard` | 今月の集計、ステータス別の件数と金額、要対応の見積 |
 | GET | `/api/estimates` | 一覧。`q` `status` `assignee` `minAmount` `maxAmount` `sort` `page` `perPage` で絞り込む。`sort` は `updatedAt` `subtotal` `margin` `id`、先頭に `-` で降順 |
 | POST | `/api/estimates` | 新規作成 |
@@ -174,7 +181,7 @@ Vercel では Root Directory を `frontend` にし、`BACKEND_URL` にAPIのURL�
 | POST | `/api/estimates/{id}/reject` | コメントを付けて作成中へ差し戻す |
 | POST | `/api/estimates/{id}/withdraw` | 申請の取り下げ。ほかの更新と同じく `version` が必要 |
 | POST | `/api/estimates/{id}/mark-sent` | 承認済の見積を顧客提出済にする |
-| POST | `/api/demo/reset` | 28案件を初期化 |
+| POST | `/api/demo/reset` | 28案件とマスタを初期化 |
 
 ## ディレクトリ
 
@@ -187,12 +194,13 @@ backend/
   internal/handler       ルーティング、JSON、CORS
 frontend/
   src/app                ルーティング
-  src/components         app（ヘッダー・ガイド・通信ログ）、dashboard、list、estimate、patterns（業務画面の定番部品）、form、ui（shadcn/ui）
+  src/components         app（ヘッダー・ガイド・通信ログ）、dashboard、list、estimate、masters、patterns（業務画面の定番部品）、form、ui（shadcn/ui）
   src/hooks              読み込みと更新、マスタ
-  src/lib                APIクライアント、計算と検証、画面共通の状態
+  src/lib                APIクライアント、計算と検証、マスタのキャッシュ、画面共通の状態
   src/styles             色と寸法の変数、共通の見た目、印刷
   e2e                    Playwright
 docs/architecture.md     設計と開発の決まりごと
+docs/openapi.yaml        APIの定義（OpenAPI 3.1）
 ```
 
 ## ライセンス

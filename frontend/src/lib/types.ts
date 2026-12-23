@@ -167,20 +167,50 @@ export interface Dashboard {
   attention: AttentionItem[];
 }
 
-export interface Product {
+/** 取引先マスタの入力欄 */
+export interface CustomerInput {
+  name: string;
+  kana: string;
+}
+
+export interface Customer extends CustomerInput {
   id: string;
+  version: number;
+  updatedAt: string;
+}
+
+/** 商品マスタの入力欄。単価の null は未入力 */
+export interface ProductInput {
   kind: string;
   category: number;
   name: string;
   spec: string;
   unit: string;
+  unitCost: number | null;
+  unitPrice: number | null;
+}
+
+export interface Product extends ProductInput {
+  id: string;
   unitCost: number;
   unitPrice: number;
   pastPrices: number[];
+  version: number;
+  updatedAt: string;
+}
+
+export interface MasterList<T> {
+  items: T[];
+  /** 番号ごとの、使っている見積の件数。使われていない番号は含まない */
+  usage: Record<string, number>;
+  /** 絞り込む前の全件数 */
+  total: number;
+  /** 登録できる件数 */
+  limit: number;
 }
 
 export interface Masters {
-  customers: { id: string; name: string; kana: string }[];
+  customers: Customer[];
   assignees: { id: string; name: string }[];
   products: Product[];
   kinds: { id: string; name: string; categories: string[] }[];

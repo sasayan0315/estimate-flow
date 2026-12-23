@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { WelcomeCard } from "@/components/app/welcome-card";
 import { EstimateStatusBadge } from "@/components/estimate/badges";
+import { SearchBox } from "@/components/form/search-box";
 import { ListConditions } from "@/components/list/list-conditions";
 import { ListPager } from "@/components/list/list-pager";
 import { MarginBar } from "@/components/patterns/margin-bar";
@@ -83,21 +84,13 @@ export function EstimateListView() {
             </button>
           ))}
         </div>
-        <label className="ml-auto flex h-(--control-height) w-72 items-center gap-1.5 rounded-(--radius-control) border border-input bg-card px-2.5 text-muted-foreground shadow-[inset_0_1px_2px_rgb(15_23_42/.08)] focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 hover:border-primary max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
-          <Search className="size-3.5 flex-none" />
-          <input
-            value={q}
-            onChange={(e) => updateFilter({ q: e.target.value })}
-            aria-label="見積を検索"
-            placeholder="案件名・取引先・担当・番号で検索"
-            className="min-w-0 flex-1 bg-transparent text-(length:--text-data) text-foreground outline-none placeholder:text-[#6b7a8f]"
-          />
-          {q && (
-            <button type="button" onClick={() => updateFilter({ q: "" })} aria-label="検索文字を消す">
-              <X className="size-3.5" />
-            </button>
-          )}
-        </label>
+        <SearchBox
+          value={q}
+          onChange={(v) => updateFilter({ q: v })}
+          label="見積を検索"
+          placeholder="案件名・取引先・担当・番号で検索"
+          className="ml-auto"
+        />
         <button
           type="button"
           aria-expanded={detailOpen}

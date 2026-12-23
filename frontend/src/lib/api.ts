@@ -2,11 +2,16 @@ import { request } from "@/lib/api-client";
 import type {
   AIAction,
   AIResult,
+  Customer,
+  CustomerInput,
   Dashboard,
   Estimate,
   EstimateList,
   Line,
+  MasterList,
   Masters,
+  Product,
+  ProductInput,
   RoutePreview,
   Status,
 } from "@/lib/types";
@@ -60,9 +65,32 @@ export function toPayload(d: EstimateDraft) {
 
 const at = (id: string) => `/api/estimates/${encodeURIComponent(id)}`;
 
-/** エンドポイントの一覧。保存済みの見積を変えるものは、必ず画面が見ている version を受け取って送る。 */
+/** マスタ1種類分のAPI。取引先と商品で、パスと型だけが違う。 */
+export interface MasterApi<T, Input> {
+  list: (query: string, signal?: AbortSignal) => Promise<MasterList<T>>;
+  get: (id: string) => Promise<T>;
+  create: (input: Input) => Promise<T>;
+  update: (id: string, version: number, input: Input) => Promise<T>;
+  remove: (id: string, version: number) => Promise<{ id: string }>;
+}
+
+function masterApi<T, Input>(base: string): MasterApi<T, Input> {
+  const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
+  return {
+    list: (query, signal) => request("GET", `${base}${query && `?${query}`}`, undefined, signal),
+    get: (id) => request("GET", one(id)),
+    create: (input) => request("POST", base, input),
+    update: (id, version, input) => request("PUT", one(id), { version, ...input }),
+    remove: (id, version) => request("DELETE", `${one(id)}?version=${version}`),
+  };
+}
+
+/** エンドポイントの一覧。保存済みのデータを変えるものは、必ず画面が見ている version を受け取って送る。 */
 export const api = {
   masters: () => request<Masters>("GET", "/api/masters"),
+  /** 変更したら lib/masters.ts の invalidateMasters を呼び、選択肢を取り直す。 */
+  customers: masterApi<Customer, CustomerInput>("/api/masters/clients"),
+  products: masterApi<Product, ProductInput>("/api/masters/items"),
   dashboard: (signal?: AbortSignal) => request<Dashboard>("GET", "/api/dashboard", undefined, signal),
   /** query は toQuery（lib/list-filter.ts）が作る。画面のURLと同じ項目名にそろえている。 */
   list: (query: string, signal?: AbortSignal) =>

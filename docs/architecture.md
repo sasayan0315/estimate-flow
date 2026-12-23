@@ -2,7 +2,9 @@
 
 このリポジトリに画面やAPIを足す人向けの資料です。何を作ったアプリかは [README](../README.md) にあります。
 
-初めての人は 1 と 2 を読み、3 のチェックリストに沿って進めてください。迷ったら、既存の「見積一覧」（読むだけの画面）か「見積編集」（更新のある画面）をまねるのが早道です。
+初めての人は 1 と 2 を読み、3 のチェックリストに沿って進めてください。迷ったら、既存の画面をまねるのが早道です。登録・編集・削除のある画面は「マスタ管理」（[3 の手順で足した実例](#実例マスタ管理)）、読むだけの画面は「見積一覧」、入力欄が多く状態の遷移がある画面は「見積編集」が近い形です。
+
+APIの入出力は [`openapi.yaml`](openapi.yaml) にまとめています。
 
 1. [全体設計と責務の境界](#1-全体設計と責務の境界)
 2. [実装の決まりごと](#2-実装の決まりごと)
@@ -17,7 +19,7 @@
 flowchart TB
   subgraph front["frontend/src"]
     app["app/<br/>URLと画面の対応"]
-    feature["components/estimate, list, dashboard<br/>業務の画面"]
+    feature["components/estimate, list, dashboard, masters<br/>業務の画面"]
     patterns["components/patterns<br/>業務画面の定番部品"]
     form["components/form<br/>業務向けの入力欄"]
     ui["components/ui<br/>shadcn/ui"]
@@ -53,7 +55,7 @@ flowchart TB
 | `domain` | 金額・粗利の計算、入力検証、承認ルール。引数だけで結果が決まる関数 | 時計、保管先、通信 |
 | `store` | 保管、採番、ロック、架空データ | 業務のルール |
 
-`service` が使う保管先は、`service/estimate.go` の `Repository` インターフェースです。使う側に置いてあるので、`service` の手順を変えずに保管先を差し替えられます。ただし、商品カタログの型（`store.Item`、`store.Template`）だけは `service` が `store` のものを直接使っています。
+`service` が使う保管先は、`service/estimate.go` の `Repository` インターフェースです。マスタの分は `service/master.go` の `MasterRepository` に分けてあります。使う側に置いてあるので、`service` の手順を変えずに保管先を差し替えられます。ただし、AIデモが読むカタログの型（`store.Item`、`store.Template`）だけは `service` が `store` のものを直接使っています。
 
 ### Next.js
 
@@ -62,9 +64,9 @@ flowchart TB
 | `app/` | ページの題名と、画面部品の呼び出しだけ | 10行前後 |
 | `components/<業務>/` | その業務の画面。ほかの業務から読み込まない（例外は `EstimateStatusBadge` のような表示だけの部品） | |
 | `components/patterns/` | 2画面以上で使う業務画面の部品。業務の型を知らない | `KpiCard`、`SectionCard` など |
-| `components/form/` | 選択・検索・日付・数値セルなどの入力欄 | `SelectField` など |
+| `components/form/` | 選択・検索・日付・数値セルなどの入力欄 | `SelectField`、`SearchBox`、`FormRow` など |
 | `components/ui/` | shadcn/ui の部品。変更は見た目の調整にとどめる | |
-| `hooks/` | 読み込み（`useApiQuery`）、更新（`useMutation`）、マスタ（`useMasters`） | |
+| `hooks/` | 読み込み（`useApiQuery`）、更新（`useMutation`）、マスタの選択肢（`useMasters`）、閉じたときのフォーカス（`useReturnFocus`） | |
 | `lib/` | Reactの部品を含まない処理。API、計算、書式、画面をまたぐ状態 | |
 
 `patterns/` にある部品：
@@ -106,6 +108,7 @@ flowchart TB
 | 例外承認の理由がない | 422 | `exception_reason_required` | `fix`：理由の欄を出す |
 | ほかの人が先に更新した | 409 | `version_conflict` | `reload`：最新を読み込む |
 | 今の状態ではできない | 409 | `invalid_state` | `reload`：最新を読み込む |
+| 見積で使われているマスタの削除 | 409 | `in_use` | `fix`：どの見積で使われているかを読んで対処する |
 | 件数の上限 | 409 | `limit_reached` | `fix`：メッセージを読んで対処する |
 | 対象がない | 404 | `not_found` | `reload` |
 | サーバーの不具合 | 500 | `internal` | `retry`：同じ内容でもう一度試す |
@@ -119,11 +122,11 @@ flowchart TB
 
 ### 2.2 更新には必ず version を付ける
 
-保存済みのデータを変えるAPIは、画面が最後に受け取った `version` を必ず受け取ります。保存だけでなく、申請・承認・差戻し・取下げ・提出済みも同じです。
+保存済みのデータを変えるAPIは、画面が最後に受け取った `version` を必ず受け取ります。保存だけでなく、申請・承認・差戻し・取下げ・提出済み、マスタの変更と削除も同じです。
 
 例えば、一次承認が済んだことを知らない人が、古い画面から取り下げるとします。状態は「承認待ち」のままなので、状態の確認だけでは通ってしまい、承認が無かったことになります。版の確認があれば 409 で止まります。
 
-Goでは、`service` の `mutate` が唯一の入口です。
+見積では、`service` の `mutate` が唯一の入口です。
 
 ```go
 func (s *Service) Withdraw(id string, in ReviewInput) (domain.Estimate, error) {
@@ -137,7 +140,9 @@ func (s *Service) Withdraw(id string, in ReviewInput) (domain.Estimate, error) {
 - 確認の順番は、版 → 状態 → 内容です。版を先に見るのは、「この状態ではできません」より「ほかの人が先に更新しました」のほうが、次に何をすればよいか分かるためです。
 - `version` を送り忘れると 0 とみなされ、必ず 409 になります。
 - 確認と書き込みは `Repository.Update` の中で一度に行います。`Get` で確かめてから別に書き込むと、その間にほかの人の更新が入ります。
-- 操作を足したら、`TestEveryMutationChecksVersionFirst` の表にも足します。
+- 「版を確かめる → 変更する → 版と更新日時を進める」の部分は `revise` にまとめてあり、見積もマスタもここを通ります。状態の確認のように業務で違うものは、`revise` に渡す関数の中に書きます。
+- `DELETE` の版は `?version=3` で受け取ります。本文つきの `DELETE` は、途中のプロキシが本文を捨てることがあるためです。
+- 操作を足したら、見積は `TestEveryMutationChecksVersionFirst`、マスタは `TestEveryMasterMutationChecksVersionFirst` の表にも足します。
 
 `ai-suggest` と `approval-preview` は保存済みのデータを変えないので、`version` は要りません。
 
@@ -145,7 +150,7 @@ func (s *Service) Withdraw(id string, in ReviewInput) (domain.Estimate, error) {
 
 `store` は、出し入れのたびに `Clone()` で複製します。Goのスライス・マップ・ポインタは、構造体をコピーしても中身を共有します。複製が漏れると、レスポンスをJSONにしている最中に別のリクエストが書き換える、といった再現しにくい不具合になります。
 
-`Estimate` にスライス・マップ・ポインタの項目を足したら、`Clone()` にも足してください。忘れると `TestCloneSharesNothing` が失敗します。項目を自動でたどって確かめるので、テストの修正は要りません。
+`Estimate` にスライス・マップ・ポインタの項目を足したら、`Clone()` にも足してください。忘れると `TestCloneSharesNothing` が失敗します。項目を自動でたどって確かめるので、テストの修正は要りません。`Customer` と `Product` も同じ扱いです。保管する型を増やしたときだけ、このテストに1行足します。
 
 ### 2.4 読み込みと更新
 
@@ -171,6 +176,20 @@ async function save() {
 ```
 
 **時間のかかる問い合わせ**（AIなど）は、待つ間に画面の状態が変わります。`use-ai-assistant.ts` のように依頼ごとに `AbortController` を作り、申請・画面の移動・読み込み直しで中断します。応答を反映する直前にも、中断済みでないかを確かめます。
+
+**マスタの選択肢**（取引先・商品など）は多くの画面で使うので、`useMasters` が1回だけ取得して使い回します。使い回す以上、いつ古くなるかを決めておく必要があります。
+
+| 古くなるとき | 失効させる場所 |
+| --- | --- |
+| マスタの登録・変更・削除、競合後の読み込み直し | `components/masters/` のダイアログ |
+| デモ初期化 | `app-header.tsx` |
+| 別のタブやほかの人が変えたかもしれない（この画面へ戻ってきた） | `app-shell.tsx` |
+| 選んだ取引先が、保存したら削除されていた | 見積編集、新規見積 |
+
+どの場所も `lib/masters.ts` の `invalidateMasters()` を1回呼ぶだけです。選択肢の版（`mastersRevision`）が1つ進み、表示中の画面はその場で、ほかの画面は次に開いたときに取り直します。取り直す間は前の選択肢を残し、取得中にさらに失効したら古い応答は捨てます。
+
+- マスタを変えるAPIを足したら、成功したあとに `invalidateMasters()` を呼びます。呼び忘れると、見積の画面に古い選択肢が残ります。
+- マスタ管理の一覧も、`useApiQuery` の key に `mastersRevision` を含めて同じ合図で取り直しています。
 
 ### 2.5 色と寸法
 
@@ -206,9 +225,35 @@ async function save() {
 | 入力欄ごとのエラー文 | `lib/api-client.ts` の `fieldMessage` |
 | 未保存のまま移動するときの確認 | `lib/app-state.ts` の `dirtyStore` `guardedMove` |
 
-ページ送り（`list-pager.tsx`）と並べ替えの見出しは、使う一覧がまだ1つなので `list/` に置いています。2つ目の一覧を作るときに `patterns/` へ移してください。
+検索欄（`SearchBox`）とダイアログの入力行（`FormRow`）は、マスタ管理が2か所目になったので `form/` へ移したものです。
 
-### 2.7 テスト
+ページ送り（`list-pager.tsx`）と並べ替えの見出しは、使う一覧がまだ見積一覧だけなので `list/` に置いています。マスタ管理は上限が100件で、1枚の表に収まるため使っていません。次に必要になったときに `patterns/` へ移してください。
+
+### 2.7 マスタと見積の関係
+
+マスタは後から変わるので、見積が何を写して持ち、何を参照し続けるかを決めています。
+
+| 操作 | 既存の見積への影響 |
+| --- | --- |
+| 商品の変更 | なし。明細は、追加したときの品名・単価・過去単価を写して持つ |
+| 取引先名の変更 | 編集中の見積には、次の保存か申請で反映する。申請した時点で固定し、承認・提出した見積の宛名は変えない |
+| 使用中のマスタの削除 | できない。`409 in_use` で、使っている見積の件数と番号を返す |
+| 未使用のマスタの削除 | なし |
+
+- 使われていないことの確認と削除は、見積のロックを持ったまま行います（`store/master.go` の `removeUnlessUsed`）。見積の新規作成と保存も、取引先の確認から書き込みまでを同じロックの中で行うので、消えた取引先を指す見積はできません。
+- ロックは必ず、見積 → マスタの順に取ります。`MasterRepository` の `Update` と `Delete` に渡す関数の中で、見積を読まないでください。
+- 過去案件の実績（`pastPrices`）とAIデモが読むPDF資料は、商品マスタの編集では変わりません。記録された事実であり、担当者が書き換えると過去最高単価の判定を逃れられるためです。
+
+### 2.8 APIの定義（OpenAPI）
+
+APIを足すか変えたら、[`openapi.yaml`](openapi.yaml) も同じコミットで直します。直し忘れは、次のテストで見つかります。
+
+| 見つかること | テスト |
+| --- | --- |
+| YAMLの誤り、切れた `$ref`、Goのルートとの過不足 | `src/lib/openapi.test.ts`（`make test` と CI） |
+| 実際の応答と定義のずれ（項目の不足・余分、型の違い） | `e2e/openapi.spec.ts`（`make e2e`） |
+
+### 2.9 テスト
 
 | 確かめたいこと | 書く場所 |
 | --- | --- |
@@ -216,7 +261,7 @@ async function save() {
 | 操作の手順、版と状態の確認 | `service/*_test.go` |
 | ステータスコードとJSONの形 | `handler/handler_test.go` |
 | 画面側の計算とエラーの分類 | `src/lib/*.test.ts` |
-| 利用者の操作、通信断や競合からの復帰 | `e2e/app.spec.ts` |
+| 利用者の操作、通信断や競合からの復帰 | `e2e/app.spec.ts`、`e2e/masters.spec.ts`。共通の準備は `e2e/fixtures.ts` |
 
 コミットの前に `make test`、画面や API を変えたら `make e2e` も実行します。
 
@@ -224,7 +269,24 @@ async function save() {
 
 ## 3. 画面を1枚足す手順
 
-承認済みの見積から発注書を作る「発注管理」を例にします。**このリポジトリにはまだない機能**で、名前は仮のものです。
+### 実例：マスタ管理
+
+`/masters` は、この手順どおりに足した画面です。新しく書いたのは業務ごとの違いだけで、読み込み・更新・競合・エラーの表示は既存の部品をそのまま使っています。
+
+| 決まりごと | 使ったもの | 書いた場所 |
+| --- | --- | --- |
+| 版の確認 | `revise` | `service/master.go` |
+| エラーの対応 | `respond` に `in_use` を1つ追加 | `handler/handler.go` |
+| 読み込み・更新 | `useApiQuery` / `useMutation` | `masters/master-panel.tsx`、`master-dialog.tsx`、`delete-dialog.tsx` |
+| 見た目 | `PageHeader`、`SectionCard`、`FailureNotice`、`LoadingState` など | 同上 |
+| 種類ごとの違い | `MasterDefinition`（列・入力欄・検証・文言） | `masters/customers.tsx`、`products.tsx` |
+
+取引先と商品は、一覧・登録・編集・削除の流れが同じで、同じ理由で変わるため `MasterPanel` を共有しています。3種類目のマスタ（例：仕入先）を足すなら、画面側は `MasterDefinition` を1つとタブを1つ足すだけです。`ErrorSummaryBanner` は、欄が数個のダイアログなので使っていません（欄の下に出せば足ります）。
+
+### 手順
+
+
+次に作る画面として、承認済みの見積から発注書を作る「発注管理」を例にします。**このリポジトリにはまだない機能**で、名前は仮のものです。
 
 ### 先に決めること
 
@@ -235,19 +297,18 @@ async function save() {
 ### Go
 
 - [ ] `domain/purchase.go`：`PurchaseOrder` 型、ステータス、計算、検証、`Clone()`。`Version` と `UpdatedAt` を必ず持たせる
-- [ ] `domain`：`clone_test.go` の確認を `PurchaseOrder` にも行う
+- [ ] `domain`：`clone_test.go` の `TestCloneSharesNothing` に `PurchaseOrder` を1行足す
 - [ ] `store/purchase.go`：`List` / `Get` / `Create` / `Update`。`memory.go` と同じく、出し入れで複製し、`Update` は1つのロックで行う
 - [ ] `store`：架空データと、デモ初期化で戻す処理。公開デモなので件数の上限も決める
-- [ ] `service/purchase.go`：発注用の `Repository` インターフェースと操作。更新には、版 → 状態 → 内容の順に確かめる入口を1つ作る
+- [ ] `service/purchase.go`：発注用の `Repository` インターフェースと操作。更新には、版 → 状態 → 内容の順に確かめる入口を1つ作る。版の確認は `revise` を使う
 - [ ] `service/errors.go`：既存のエラーで足りるか確かめる。足すなら `respond` に対応を書く
-- [ ] `handler/handler.go`：ルートを追加する。`{id}` と本文を受け取る操作には `onEstimate` がそのまま使えるので、このとき `onResource` などの中立な名前に変える
+- [ ] `handler/handler.go`：ルートを追加する。入出力は `onGet` / `onCreate` / `onResource` / `onDelete` がそのまま使える
+- [ ] `docs/openapi.yaml`：パスとスキーマを足す
 
 ```go
 mux.HandleFunc("GET /api/purchase-orders", h.listPurchaseOrders)
 mux.HandleFunc("POST /api/purchase-orders/{id}/order", onResource(purchases.Order))
 ```
-
-`mutate` は見積専用です。発注の分を書くと2つ目になるので、版と状態の確認だけを共通の関数にできないか、そこで検討してください。
 
 ### Next.js
 
@@ -290,7 +351,7 @@ export function PurchaseListView() {
 - [ ] `handler`：正常、422、409、404 を1つずつ
 - [ ] E2E：主な流れを1本。競合したときと通信が切れたときに、入力が残る
 - [ ] 画面：高密度とゆったりの両方、幅 390px と 1280px、キーボードだけでの操作
-- [ ] README のAPI表を更新し、`make test` と `make e2e` を通す
+- [ ] README のAPI表と `openapi.yaml` を更新し、`make test` と `make e2e` を通す
 
 ---
 
@@ -345,6 +406,6 @@ Cookie でログインを保つ場合は、CSRF の対策も必要です。
 
 ### 画面が増えたとき
 
-- **メニュー**：いまは画面が2つなので、上部のメニューで足ります。10画面ほどになったら、`NAV` を業務ごとのグループに分けて `app-shell.tsx` のサイドバーに出します。各画面は `PageHeader` から下だけを持つので、変更は要りません。
-- **`Repository` の分割**：いまは見積とマスタが1つのインターフェースにまとまっています。業務が増えたら `EstimateRepository`、`PurchaseRepository`、`MasterRepository` に分け、`Service` も業務ごとに分けます。2つの業務を同時に更新する操作のために、トランザクションの範囲を `service` から指定できるようにします。
-- **`lib/api.ts` と `lib/types.ts`**：業務ごとのファイルに分けます。型の手書きが負担になったら、OpenAPI からの生成を検討します。
+- **メニュー**：いまは画面が3つなので、上部のメニューで足ります。10画面ほどになったら、`NAV` を業務ごとのグループに分けて `app-shell.tsx` のサイドバーに出します。各画面は `PageHeader` から下だけを持つので、変更は要りません。
+- **`Repository` の分割**：マスタの分は `MasterRepository` に分けましたが、実装と `Service` はまだ1つです。業務が増えたら `EstimateRepository`、`PurchaseRepository` も分け、`Service` も業務ごとに分けます。2つの業務を同時に更新する操作のために、トランザクションの範囲を `service` から指定できるようにします。
+- **`lib/api.ts` と `lib/types.ts`**：業務ごとのファイルに分けます。型の手書きが負担になったら、`openapi.yaml` からの生成を検討します。

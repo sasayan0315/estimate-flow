@@ -1,37 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect } from "react";
+import { loadMasters, mastersCache, mastersRevision } from "@/lib/masters";
 import type { Masters } from "@/lib/types";
 
-let cache: Promise<Masters> | null = null;
-
-/** マスタは一度だけ取得して使い回す。失敗したときは次の表示で取り直す。 */
-function loadMasters() {
-  cache ??= api.masters().catch((e) => {
-    cache = null;
-    throw e;
-  });
-  return cache;
-}
-
+/** マスタの選択肢。取得は1回で済ませて使い回し、失効したら（lib/masters.ts）取り直して表示に反映する。 */
 export function useMasters() {
-  const [masters, setMasters] = useState<Masters | null>(null);
-  useEffect(() => {
-    let alive = true;
-    loadMasters().then(
-      (m) => alive && setMasters(m),
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return masters;
+  const revision = mastersRevision.use();
+  useEffect(() => void loadMasters(), [revision]);
+  return mastersCache.use();
 }
 
 /** 取引先の選択肢。よみがなとコードでも探せるようにする。 */
-export const customerOptions = (customers: Masters["customers"]) =>
+export const customerOptions = (customers: Pick<Masters["customers"][number], "id" | "name" | "kana">[]) =>
   customers.map((c) => ({ value: c.id, label: c.name, keywords: `${c.kana} ${c.id}` }));
 
 /** 担当者の選択肢。 */

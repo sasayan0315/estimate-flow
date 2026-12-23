@@ -20,7 +20,7 @@ import { SectionCard } from "@/components/patterns/section-card";
 import { assigneeOptions, customerOptions, useMasters } from "@/hooks/use-masters";
 import { useMutation } from "@/hooks/use-mutation";
 import { api, toPayload, type EstimateDraft } from "@/lib/api";
-import type { ApiError } from "@/lib/api-client";
+import { fieldMessage, type ApiError } from "@/lib/api-client";
 import { dirtyStore, editorStore } from "@/lib/app-state";
 import {
   approvalViolations,
@@ -35,6 +35,7 @@ import {
   validateLine,
 } from "@/lib/estimate";
 import { pct, yen } from "@/lib/format";
+import { invalidateMasters } from "@/lib/masters";
 import type { Estimate, FieldError, Line, Violation } from "@/lib/types";
 
 const FLASH_MS = 2800;
@@ -200,6 +201,7 @@ export function EstimateEditor({
   function showFieldErrors(e: ApiError): boolean {
     if (e.code !== "validation_failed" || !e.fields.length) return false;
     setServerErrors(e.fields);
+    if (fieldMessage(e.fields, "customerId")) invalidateMasters(); // 選んだ取引先が、編集中に削除されていた
     setShowErrors(true);
     toast.error(e.message);
     return true;
@@ -363,9 +365,13 @@ export function EstimateEditor({
   }
 
   // マスタが届くまでは、保存済みの名前だけを選択肢にして表示を埋める。
+  // 申請後もマスタは見ない。あとから社名を変えても、承認・提出した見積の宛名は変わらないため。
   const customers = useMemo(
-    () => customerOptions(masters?.customers ?? [{ id: initial.customerId, name: initial.customerName, kana: "" }]),
-    [masters, initial.customerId, initial.customerName],
+    () =>
+      customerOptions(
+        (!locked && masters?.customers) || [{ id: saved.customerId, name: saved.customerName, kana: "" }],
+      ),
+    [masters, locked, saved.customerId, saved.customerName],
   );
   const assignees = useMemo(
     () => assigneeOptions(masters?.assignees ?? [{ id: initial.assigneeId, name: initial.assigneeName }]),

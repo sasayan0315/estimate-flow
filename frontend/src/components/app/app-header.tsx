@@ -2,7 +2,18 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Compass, Ellipsis, LayoutDashboard, List, Plus, RotateCcw, Rows2, Rows4, SquareTerminal } from "lucide-react";
+import {
+  Compass,
+  Database,
+  Ellipsis,
+  LayoutDashboard,
+  List,
+  Plus,
+  RotateCcw,
+  Rows2,
+  Rows4,
+  SquareTerminal,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -35,11 +46,14 @@ import {
   setDensity,
   startTour,
 } from "@/lib/app-state";
+import { invalidateMasters } from "@/lib/masters";
 import { cn } from "@/lib/utils";
 
+/** rest は、幅の足りない画面では読み上げにだけ残す文字 */
 const NAV = [
-  { href: "/dashboard", label: "ダッシュボード", icon: LayoutDashboard },
-  { href: "/estimates", label: "見積一覧", icon: List },
+  { href: "/dashboard", label: "ダッシュボード", rest: "", icon: LayoutDashboard },
+  { href: "/estimates", label: "見積一覧", rest: "", icon: List },
+  { href: "/masters", label: "マスタ", rest: "管理", icon: Database },
 ];
 
 const headerButton =
@@ -66,11 +80,11 @@ export function AppHeader() {
 
   return (
     <header className="flex-none border-t-[3px] border-b border-t-primary border-b-[#cbd5e1] bg-white">
-      <div className="mx-auto flex h-(--header-height) max-w-[1440px] items-stretch gap-1 px-(--space-page)">
+      <div className="relative mx-auto flex h-(--header-height) max-w-[1440px] items-stretch gap-1 px-(--space-page)">
         <GuardedLink
           href="/dashboard"
           aria-label="EstimateFlow ダッシュボードへ"
-          className="mr-1 flex items-center gap-2 lg:mr-5"
+          className="flex items-center gap-2 md:mr-1 lg:mr-5"
         >
           <svg viewBox="0 0 20 20" className="size-6 flex-none" aria-hidden="true">
             <rect width="20" height="20" rx="4.5" fill="#0066CC" />
@@ -83,46 +97,50 @@ export function AppHeader() {
               strokeLinejoin="round"
             />
           </svg>
-          <span className="hidden text-sm font-bold tracking-wide sm:inline">EstimateFlow</span>
+          <span className="hidden text-sm font-bold tracking-wide md:inline">EstimateFlow</span>
           <span className="hidden rounded border border-input px-1 text-[10px] leading-4 text-muted-foreground xl:inline">
             DEMO
           </span>
         </GuardedLink>
 
-        <nav aria-label="メイン" className="flex items-stretch gap-1 sm:gap-2">
-          {NAV.map(({ href, label, icon: Icon }) => (
+        <nav aria-label="メイン" className="flex items-stretch gap-1 md:gap-2">
+          {NAV.map(({ href, label, rest, icon: Icon }) => (
             <GuardedLink
               key={href}
               href={href}
               aria-current={pathname === href ? "page" : undefined}
-              className="relative flex items-center gap-1.5 px-1.5 text-xs whitespace-nowrap text-slate-700 transition-colors hover:bg-accent hover:text-primary-strong focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-primary sm:px-3 sm:text-[13px]"
+              className="relative flex items-center gap-1.5 px-0.5 text-xs whitespace-nowrap text-slate-700 transition-colors hover:bg-accent hover:text-primary-strong focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-primary md:px-3 md:text-[13px]"
             >
-              <Icon className="hidden size-4 sm:block" />
-              {label}
+              <Icon className="hidden size-4 lg:block" />
+              <span>
+                {label}
+                {rest && <span className="max-md:sr-only">{rest}</span>}
+              </span>
             </GuardedLink>
           ))}
           <button
             type="button"
             onClick={createNew}
-            className="flex h-7 items-center gap-1 self-center rounded-md border border-primary bg-accent px-1.5 text-[13px] font-semibold whitespace-nowrap text-primary-strong transition hover:bg-primary hover:text-white active:scale-[0.98] sm:px-3"
+            className="flex h-7 items-center gap-1 self-center rounded-md border border-primary bg-accent px-1.5 text-[13px] font-semibold whitespace-nowrap text-primary-strong transition hover:bg-primary hover:text-white active:scale-[0.98] md:px-3"
           >
             <Plus className="size-3.5" />
-            <span className="max-sm:sr-only">新規見積</span>
+            <span className="max-md:sr-only">新規見積</span>
           </button>
         </nav>
 
+        {/* 幅の狭い画面では場所を取らないよう、ロゴの角に点だけを重ねる */}
         {dirty && (
           <span
             data-testid="dirty-badge"
-            className="ml-1 flex items-center gap-1.5 self-center rounded-full border border-amber-400 bg-amber-100 px-1.5 py-1.5 text-[11px] leading-none font-semibold text-amber-900 sm:ml-2 sm:px-2 sm:py-1"
+            className="ml-2 flex items-center gap-1.5 self-center rounded-full border border-amber-400 bg-amber-100 px-2 py-1 text-[11px] leading-none font-semibold text-amber-900 max-md:absolute max-md:top-1 max-md:left-7 max-md:ml-0 max-md:p-1"
             title="未保存の変更があります"
           >
             <span className="size-1.5 rounded-full bg-amber-600" />
-            <span className="sr-only sm:not-sr-only">未保存</span>
+            <span className="max-lg:sr-only">未保存</span>
           </span>
         )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 md:gap-2">
           <DensitySwitch />
           <button
             type="button"
@@ -192,7 +210,7 @@ function DensitySwitch() {
       role="group"
       aria-label="表示密度"
       data-tour="density"
-      className="relative grid grid-cols-2 rounded-lg bg-[#e2e8f0] p-[3px] ring-1 ring-[#cbd5e1]"
+      className="relative grid flex-none grid-cols-2 rounded-lg bg-[#e2e8f0] p-[3px] ring-1 ring-[#cbd5e1]"
     >
       <span
         aria-hidden
@@ -212,10 +230,10 @@ function DensitySwitch() {
           type="button"
           aria-pressed={density === v}
           onClick={() => setDensity(v)}
-          className="relative flex h-6 items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap text-slate-600 transition-colors hover:text-slate-900 aria-pressed:font-semibold aria-pressed:text-primary-strong"
+          className="relative flex h-6 items-center justify-center gap-1 rounded-md px-1.5 text-xs whitespace-nowrap text-slate-600 md:px-2 transition-colors hover:text-slate-900 aria-pressed:font-semibold aria-pressed:text-primary-strong"
         >
           <Icon className="size-3.5" />
-          <span className="max-sm:sr-only">{label}</span>
+          <span className="max-lg:sr-only">{label}</span>
           <span className="hidden min-[1400px]:inline">{note}</span>
         </button>
       ))}
@@ -233,6 +251,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
     const r = await run(api.reset);
     if (!r) return;
     dirtyStore.set(false);
+    invalidateMasters();
     onOpenChange(false);
     const id = /^\/estimates\/([^/]+)/.exec(pathname)?.[1];
     if (id && !r.ids.includes(decodeURIComponent(id))) {
@@ -253,7 +272,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
         <AlertDialogHeader>
           <AlertDialogTitle>デモデータを初期化しますか？</AlertDialogTitle>
           <AlertDialogDescription>
-            保存・申請した内容と、新しく作った見積は消え、最初の28案件に戻ります。
+            保存・申請した内容と、新しく作った見積は消え、最初の28案件に戻ります。取引先と商品のマスタも元に戻ります。
             {dirty && "編集中の未保存の変更も失われます。"}
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -80,6 +80,29 @@ func TestStatusCodes(t *testing.T) {
 		{"取り下げ", "POST", "/api/estimates/EST-2026-0417/withdraw", `{"version":1}`, 200, ""},
 		{"古い版での取り下げ", "POST", "/api/estimates/EST-2026-0408/withdraw", `{"version":1}`, 409, "version_conflict"},
 		{"本文のない取り下げ", "POST", "/api/estimates/EST-2026-0396/withdraw", "", 415, "unsupported_media_type"},
+		{"取引先の一覧", "GET", "/api/masters/clients?q=%E3%81%82%E3%81%8A%E3%81%B0", "", 200, ""},
+		{"取引先の登録", "POST", "/api/masters/clients", `{"name":"株式会社ミホン","kana":"みほん"}`, 201, ""},
+		{"取引先の登録の入力不足", "POST", "/api/masters/clients", `{"name":" "}`, 422, "validation_failed"},
+		{"取引先1件", "GET", "/api/masters/clients/C009", "", 200, ""},
+		{"取引先の変更", "PUT", "/api/masters/clients/C009", `{"version":1,"name":"株式会社ミホン商会","kana":"みほんしょうかい"}`, 200, ""},
+		{"古い版での取引先の変更", "PUT", "/api/masters/clients/C009", `{"version":1,"name":"x","kana":""}`, 409, "version_conflict"},
+		{"存在しない取引先の変更", "PUT", "/api/masters/clients/C999", `{"version":1,"name":"x","kana":""}`, 404, "not_found"},
+		{"使用中の取引先の削除", "DELETE", "/api/masters/clients/C001?version=1", "", 409, "in_use"},
+		{"古い版での取引先の削除", "DELETE", "/api/masters/clients/C009?version=1", "", 409, "version_conflict"},
+		{"版のない取引先の削除", "DELETE", "/api/masters/clients/C009", "", 409, "version_conflict"},
+		{"数値でない版での削除", "DELETE", "/api/masters/clients/C009?version=x", "", 422, "validation_failed"},
+		{"取引先の削除", "DELETE", "/api/masters/clients/C009?version=2", "", 200, ""},
+		{"削除済みの取引先", "GET", "/api/masters/clients/C009", "", 404, "not_found"},
+		{"商品の一覧", "GET", "/api/masters/items?kind=office", "", 200, ""},
+		{"商品の一覧の不正な種別", "GET", "/api/masters/items?kind=x", "", 422, "validation_failed"},
+		{"商品の登録", "POST", "/api/masters/items", `{"kind":"office","category":0,"name":"集音パネル","spec":"","unit":"枚","unitCost":0,"unitPrice":9800}`, 201, ""},
+		{"商品の登録の入力不足", "POST", "/api/masters/items", `{}`, 422, "validation_failed"},
+		{"商品1件", "GET", "/api/masters/items/P050", "", 200, ""},
+		{"商品の変更", "PUT", "/api/masters/items/P050", `{"version":1,"kind":"shop","category":1,"name":"集音パネル","spec":"白","unit":"枚","unitCost":5000,"unitPrice":9800}`, 200, ""},
+		{"古い版での商品の変更", "PUT", "/api/masters/items/P050", `{"version":1}`, 409, "version_conflict"},
+		{"使用中の商品の削除", "DELETE", "/api/masters/items/office-01?version=1", "", 409, "in_use"},
+		{"商品の削除", "DELETE", "/api/masters/items/P050?version=2", "", 200, ""},
+		{"存在しない商品の削除", "DELETE", "/api/masters/items/P050?version=2", "", 404, "not_found"},
 		{"初期化", "POST", "/api/demo/reset", "", 200, ""},
 	}
 	for _, tt := range tests {
@@ -134,7 +157,7 @@ func TestContentTypeAndSize(t *testing.T) {
 func TestCORS(t *testing.T) {
 	h := newServer(t)
 	rec, _ := do(t, h, "OPTIONS", "/api/estimates/EST-2026-0418", "", "Origin", origin, "Access-Control-Request-Method", "PUT")
-	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != origin || !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PUT") {
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != origin || !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PUT, DELETE") {
 		t.Errorf("preflight = %d %v", rec.Code, rec.Header())
 	}
 	rec, _ = do(t, h, "GET", "/api/health", "", "Origin", origin)
