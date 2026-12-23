@@ -13,6 +13,13 @@ import (
 // ErrNotFound は該当する見積がないこと。
 var ErrNotFound = errors.New("estimate not found")
 
+// ErrFull は保管できる件数の上限に達していること。
+var ErrFull = errors.New("estimate limit reached")
+
+// MaxEstimates は保管できる見積の件数。認証のない公開デモで、メモリを使い切られないようにする。
+// 1件あたりの大きさは domain.MaxLines が抑える。
+const MaxEstimates = 50
+
 // Memory は見積のインメモリ保管。再起動または Reset で初期データに戻る。
 // 出し入れのたびに複製するため、呼び出し側が戻り値を書き換えても保管中の値は変わらない。
 type Memory struct {
@@ -61,14 +68,17 @@ func (m *Memory) Get(id string) (domain.Estimate, error) {
 	return m.items[i].Clone(), nil
 }
 
-// Create は見積番号を採番して先頭に追加する。
-func (m *Memory) Create(e domain.Estimate) domain.Estimate {
+// Create は見積番号を採番して先頭に追加する。上限に達していれば ErrFull。
+func (m *Memory) Create(e domain.Estimate) (domain.Estimate, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(m.items) >= MaxEstimates {
+		return domain.Estimate{}, ErrFull
+	}
 	m.counter++
 	e.ID = fmt.Sprintf("EST-%d-%04d", m.now().Year(), m.counter)
 	m.items = slices.Insert(m.items, 0, e.Clone())
-	return e
+	return e, nil
 }
 
 // Update は読み取りから書き込みまでを1つのロックで行う。fn がエラーを返せば何も変えない。

@@ -17,7 +17,7 @@ import (
 type Repository interface {
 	List() []domain.Estimate
 	Get(id string) (domain.Estimate, error)
-	Create(domain.Estimate) domain.Estimate
+	Create(domain.Estimate) (domain.Estimate, error)
 	Update(id string, fn func(*domain.Estimate) error) (domain.Estimate, error)
 	Reset() int
 
@@ -155,7 +155,8 @@ func (s *Service) Create(in CreateInput) (domain.Estimate, error) {
 		Lines: []domain.Line{}, Version: 1, UpdatedAt: s.now(), Scale: 1,
 	}
 	e.Recalc()
-	return s.repo.Create(e), nil
+	e, err := s.repo.Create(e)
+	return e, mapErr(err)
 }
 
 // LineInput は画面から受け取る明細。金額・粗利・過去単価は受け取らず、サーバーで計算する。
@@ -207,6 +208,7 @@ func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 		e.CustomerID, e.CustomerName = cust.ID, cust.Name
 		e.AssigneeID, e.AssigneeName = who.ID, who.Name
 		e.Lines = lines
+		e.Recalc()
 		s.touch(e)
 		return nil
 	})
@@ -266,8 +268,8 @@ func (s *Service) Withdraw(id string) (domain.Estimate, error) {
 	return e, mapErr(err)
 }
 
+// touch は版と更新日時を進める。金額は変えないので、明細を変えた側が先に Recalc する。
 func (s *Service) touch(e *domain.Estimate) {
-	e.Recalc()
 	e.Version++
 	e.UpdatedAt = s.now()
 }
@@ -324,6 +326,9 @@ func editable(e *domain.Estimate, version int) error {
 func mapErr(err error) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
+	}
+	if errors.Is(err, store.ErrFull) {
+		return ErrLimitReached
 	}
 	return err
 }

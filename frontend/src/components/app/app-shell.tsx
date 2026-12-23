@@ -20,14 +20,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
         <ApiLogDrawer />
+        <footer className="flex-none border-t bg-card py-0.5 text-center text-[11px] leading-4 text-muted-foreground">
+          公開デモ環境（共有データ・実データ入力禁止）
+        </footer>
       </div>
       <GuideTour />
       <UnsavedGuard />
       {creating && <NewEstimateDialog onClose={() => newEstimateStore.set(false)} />}
       <Toaster
         position="bottom-right"
-        offset={{ bottom: logOpen ? 336 : 20, right: 20 }}
-        mobileOffset={{ bottom: 16 }}
+        offset={{ bottom: logOpen ? 357 : 41, right: 20 }}
+        mobileOffset={{ bottom: 37 }}
       />
     </TooltipProvider>
   );

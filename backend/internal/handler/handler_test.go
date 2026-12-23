@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -130,5 +131,35 @@ func TestCORS(t *testing.T) {
 	rec, _ = do(t, h, "GET", "/api/health", "", "Origin", "https://evil.example")
 	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Error("許可していないオリジンに応答ヘッダーを付けている")
+	}
+}
+
+// 公開デモの上限は、画面にそのまま出せる文言つきの4xxで返す。
+func TestDemoLimits(t *testing.T) {
+	h := newServer(t)
+	const body = `{"title":"新規","customerId":"C001","assigneeId":"U01","kind":"office","issueDate":"2026-04-01","validUntil":"2026-04-30"}`
+	rec, out := do(t, h, "POST", "/api/estimates", body)
+	for rec.Code == http.StatusCreated {
+		rec, out = do(t, h, "POST", "/api/estimates", body)
+	}
+	e := out["error"].(map[string]any)
+	if rec.Code != http.StatusConflict || e["code"] != "limit_reached" || !strings.Contains(e["message"].(string), "50件まで") {
+		t.Errorf("件数の上限 = %d %v", rec.Code, e)
+	}
+
+	lines := func(n int) string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf(`{"id":"n%d","name":"品目","quantity":1,"unit":"式","unitCost":50,"unitPrice":100,"source":{"kind":"manual"}}`, i)
+		}
+		return strings.Join(out, ",")
+	}
+	const save = `{"version":1,"title":"件名","customerId":"C001","assigneeId":"U01","status":"draft","issueDate":"2026-04-01","validUntil":"2026-04-30","lines":[%s]}`
+	rec, out = do(t, h, "PUT", "/api/estimates/EST-2026-0418", fmt.Sprintf(save, lines(101)))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "明細は100行まで") {
+		t.Errorf("101行の保存 = %d %v", rec.Code, out)
+	}
+	if rec, _ = do(t, h, "PUT", "/api/estimates/EST-2026-0418", fmt.Sprintf(save, lines(100))); rec.Code != http.StatusOK {
+		t.Errorf("100行の保存 = %d %s", rec.Code, rec.Body)
 	}
 }

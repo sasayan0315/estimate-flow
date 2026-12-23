@@ -19,7 +19,7 @@ const (
 
 // 入力の上限。桁の打ち間違いを保存前に止め、金額の合計を int64 の範囲に収める。
 const (
-	MaxLines    = 200
+	MaxLines    = 100
 	MaxQuantity = 999_999
 	MaxPrice    = 99_999_999
 	MaxText     = 120

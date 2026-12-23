@@ -29,10 +29,11 @@ import {
 } from "@/lib/estimate";
 import { pct, yen } from "@/lib/format";
 import { useMasters } from "@/lib/masters";
-import type { AIChange, Estimate, FieldError, Line, Violation } from "@/lib/types";
+import type { AIAction, AIChange, Estimate, FieldError, Line, Violation } from "@/lib/types";
 
 const FLASH_MS = 2800;
-const PHASES: Record<string, [string, string]> = {
+/** AIの処理中に順に出す文言。動作を足したときの書き忘れは型で気づける。 */
+const PHASES: Record<AIAction, [string, string]> = {
   extract_pdf: ["PDF資料を読み取っています", "品目と数量を明細に当てはめています"],
   adjust_margin: ["明細ごとの粗利率を確認しています", "売価単価を計算しています"],
   propose_prices: ["過去案件を検索しています", "単価を比較しています"],
@@ -166,11 +167,13 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
   async function runAI(r: AIRequest) {
     if (aiPhase || locked) return;
     setTab("chat");
-    setMessages((ms) => [...ms, { id: messageId.current++, role: "user", text: r.label }]);
+    // updater は再実行されうるので、採番は外で済ませて純粋に保つ。
+    const requestId = messageId.current++;
+    const id = messageId.current++;
+    setMessages((ms) => [...ms, { id: requestId, role: "user", text: r.label }]);
     const [first, second] = PHASES[r.action];
     setAiPhase(first);
     const timer = setTimeout(() => setAiPhase(second), 550);
-    const id = messageId.current++;
     try {
       const res = await withMinDuration(
         api.suggest(saved.id, {

@@ -113,7 +113,7 @@ type errorBody struct {
 // respond は service のエラーをHTTPステータスへ対応付ける唯一の場所。
 //
 //   - 422：内容の問題。入力を直すか、例外承認の理由を添えれば通る。
-//   - 409：状態の問題。版の競合や申請済みなど、読み込み直しが必要。
+//   - 409：状態の問題。版の競合、申請済み、件数の上限など。
 func respond(w http.ResponseWriter, status int, body any, err error) {
 	if err == nil {
 		writeJSON(w, status, body)
@@ -133,6 +133,8 @@ func respond(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusNotFound, errorBody{Code: "not_found", Message: err.Error()})
 	case errors.Is(err, service.ErrVersionConflict):
 		writeError(w, http.StatusConflict, errorBody{Code: "version_conflict", Message: err.Error()})
+	case errors.Is(err, service.ErrLimitReached):
+		writeError(w, http.StatusConflict, errorBody{Code: "limit_reached", Message: err.Error()})
 	case errors.Is(err, service.ErrInvalidState):
 		writeError(w, http.StatusConflict, errorBody{Code: "invalid_state", Message: err.Error()})
 	default:

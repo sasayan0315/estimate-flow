@@ -412,6 +412,14 @@ test("大画面では1440pxで中央に収まる", async ({ page }) => {
   }
 });
 
+test("公開デモの案内を、一覧でも編集画面でも常に表示する", async ({ page }) => {
+  for (const path of ["/estimates", MAIN]) {
+    await page.goto(path);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await expect(page.getByText("公開デモ環境（共有データ・実データ入力禁止）")).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("表示密度は再読み込み後も保たれる", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /ゆったり/ }).click();
