@@ -21,12 +21,15 @@ const (
 // Statuses は全ステータス。業務が進む順に並べ、一覧とダッシュボードの表示順に使う。
 var Statuses = []Status{StatusDraft, StatusAIDraft, StatusPending, StatusApproved, StatusSent}
 
+// EditableStatuses は明細を編集できる状態。
+var EditableStatuses = []Status{StatusDraft, StatusAIDraft}
+
 // Valid は定義済みの状態かどうか。APIから届いた文字列の検査に使う。
 func (s Status) Valid() bool { return slices.Contains(Statuses, s) }
 
 // Locked は明細を編集できない状態かどうか。
 // 承認者が見ている金額と保存内容がずれないよう、申請した時点で編集を止める。
-func (s Status) Locked() bool { return s != StatusDraft && s != StatusAIDraft }
+func (s Status) Locked() bool { return !slices.Contains(EditableStatuses, s) }
 
 // SourceKind は明細の根拠の種類。
 type SourceKind string
@@ -98,8 +101,8 @@ func (l Line) PastAverage() (int64, bool) {
 // Recalc は金額・粗利率・警告フラグを計算し直す。
 func (l *Line) Recalc() {
 	price, cost := deref(l.UnitPrice), deref(l.UnitCost)
-	l.Amount = int64(math.Round(l.Quantity * float64(price)))
-	l.CostAmount = int64(math.Round(l.Quantity * float64(cost)))
+	l.Amount = lineAmount(l.Quantity, l.UnitPrice)
+	l.CostAmount = lineAmount(l.Quantity, l.UnitCost)
 	l.Margin = nil
 	if price > 0 && l.UnitCost != nil {
 		m := float64(price-cost) / float64(price)
@@ -113,6 +116,12 @@ func (l *Line) Recalc() {
 	}
 }
 
+// lineAmount は数量×単価。数量は小数を取りうるので、行ごとに1円未満を四捨五入する。
+// 未入力の単価は0円として扱う。
+func lineAmount(quantity float64, unit *int64) int64 {
+	return int64(math.Round(quantity * float64(deref(unit))))
+}
+
 // Totals は見積の合計。Margin は売上が0のとき nil。
 type Totals struct {
 	Subtotal int64    `json:"subtotal"`
@@ -124,6 +133,9 @@ type Totals struct {
 }
 
 // Sum は明細から合計を求める。消費税は10%、1円未満切り捨て。
+//
+// 画面の lib/estimate.ts の sum と同じ規則にそろえる。testdata/totals.json を両方のテストが読み、
+// 1円でもずれたら落ちる。
 func Sum(lines []Line) Totals {
 	var t Totals
 	for _, l := range lines {
@@ -191,13 +203,26 @@ func (e *Estimate) Recalc() {
 	}
 }
 
-// Clone は呼び出し側の変更がストアに波及しないよう、スライスとポインタまで複製する。
+// Clone は、ポインタとスライスの先まで複製した別の値を返す。
+//
+// 構造体の代入は浅いコピーで、ポインタとスライスの中身は元と共有される。共有したまま外へ渡すと、
+// 呼び出し側の書き換えが、ロックを通らずに保管中の見積へ届いてしまう。
+// ポインタやスライスの項目を足したら、ここにも足す。忘れると TestCloneSharesNothing が落ちる。
 func (e Estimate) Clone() Estimate {
 	e.Categories = slices.Clone(e.Categories)
 	e.SimilarCases = slices.Clone(e.SimilarCases)
 	e.Lines = CloneLines(e.Lines)
+	e.Totals.Margin = clonePtr(e.Totals.Margin)
 	e.Approval.Violations = slices.Clone(e.Approval.Violations)
+	for i := range e.Approval.Violations {
+		v := &e.Approval.Violations[i]
+		v.LineIDs = slices.Clone(v.LineIDs)
+	}
 	e.Route.Steps = slices.Clone(e.Route.Steps)
+	for i := range e.Route.Steps {
+		s := &e.Route.Steps[i]
+		s.At = clonePtr(s.At)
+	}
 	e.Rejection = clonePtr(e.Rejection)
 	e.SentAt = clonePtr(e.SentAt)
 	return e

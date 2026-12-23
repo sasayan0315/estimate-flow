@@ -44,7 +44,7 @@ export function RouteStepper({
     });
   }
   return (
-    <ol aria-label="承認ルート" className="text-(length:--t-b)">
+    <ol aria-label="承認ルート" className="text-(length:--text-body)">
       {nodes.map((n, i) => (
         <li
           key={n.key}
@@ -57,15 +57,15 @@ export function RouteStepper({
               aria-hidden
               className={cn(
                 "absolute top-[26px] bottom-0 left-[12px] w-0.5",
-                n.state === "done" ? "bg-[#1d9a73]" : "bg-[#cbd5e1]",
+                n.state === "done" ? "bg-good-fill" : "bg-[#cbd5e1]",
               )}
             />
           )}
           <span
             aria-hidden
             className={cn(
-              "z-1 grid size-[26px] flex-none place-items-center rounded-full border-2 text-(length:--t-b) font-bold",
-              n.state === "done" && "border-[#1d9a73] bg-[#1d9a73] text-white",
+              "z-1 grid size-[26px] flex-none place-items-center rounded-full border-2 text-(length:--text-body) font-bold",
+              n.state === "done" && "border-good-fill bg-good-fill text-white",
               n.state === "current" && "border-primary bg-primary text-white ring-4 ring-primary/20",
               n.state === "waiting" && "border-[#b6c2d1] bg-white text-slate-600",
             )}
@@ -80,9 +80,9 @@ export function RouteStepper({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2">
-              <b className="text-(length:--t-m)">{n.title}</b>
+              <b className="text-(length:--text-data)">{n.title}</b>
               {n.added && (
-                <span className="rounded border border-[#ddb066] bg-warn-soft px-1.5 text-(length:--t-xs) font-semibold text-warn">
+                <span className="rounded border border-warn-border bg-warn-soft px-1.5 text-(length:--text-caption) font-semibold text-warn">
                   例外ルールで追加
                 </span>
               )}
@@ -99,7 +99,7 @@ export function RouteStepper({
             </div>
             {n.who && <p className="text-slate-600">{n.who}</p>}
             {n.comment && (
-              <p className="mt-1 rounded border border-[#d5e0f0] bg-white px-2 py-1 wrap-anywhere text-slate-700">
+              <p className="mt-1 rounded border border-assist-line bg-white px-2 py-1 wrap-anywhere text-slate-700">
                 {n.comment}
               </p>
             )}

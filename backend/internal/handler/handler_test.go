@@ -77,7 +77,9 @@ func TestStatusCodes(t *testing.T) {
 		{"AI提案", "POST", "/api/estimates/EST-2026-0418/ai-suggest", `{"action":"adjust_margin","targetMargin":0.3}`, 200, ""},
 		{"AIの不正なaction", "POST", "/api/estimates/EST-2026-0418/ai-suggest", `{"action":"x"}`, 422, "validation_failed"},
 		{"承認待ちへのAI提案", "POST", "/api/estimates/EST-2026-0417/ai-suggest", `{"action":"extract_pdf"}`, 409, "invalid_state"},
-		{"取り下げ", "POST", "/api/estimates/EST-2026-0417/withdraw", "", 200, ""},
+		{"取り下げ", "POST", "/api/estimates/EST-2026-0417/withdraw", `{"version":1}`, 200, ""},
+		{"古い版での取り下げ", "POST", "/api/estimates/EST-2026-0408/withdraw", `{"version":1}`, 409, "version_conflict"},
+		{"本文のない取り下げ", "POST", "/api/estimates/EST-2026-0396/withdraw", "", 415, "unsupported_media_type"},
 		{"初期化", "POST", "/api/demo/reset", "", 200, ""},
 	}
 	for _, tt := range tests {

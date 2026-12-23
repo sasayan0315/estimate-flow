@@ -41,11 +41,11 @@ export function WelcomeCard() {
   return (
     <section
       aria-label="はじめての方へ"
-      className="relative mx-(--gut) mt-(--gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--r-card) border border-[#9cc3ee] bg-accent py-2.5 pr-11 pl-4 duration-200 fade-in"
+      className="relative mx-(--space-page) mt-(--space-gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--radius-card) border border-[#9cc3ee] bg-accent py-2.5 pr-11 pl-4 duration-200 fade-in"
     >
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-sm font-bold">はじめての方へ</h2>
-        <p className="text-(length:--t-m) text-slate-700">
+        <p className="text-(length:--text-data) text-slate-700">
           PDF資料と過去案件から、AIが見積を下書きするデモです。データはすべて架空なので、自由に触れます。
         </p>
       </div>

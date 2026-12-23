@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PencilLine, Plus } from "lucide-react";
+import { ToggleChip } from "@/components/patterns/toggle-chip";
 import { buttonVariants } from "@/components/ui/button";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,7 +15,7 @@ export type LineChoice = { productId: string } | { name: string };
 const LOOK = {
   /** 分類見出しの小さいボタン */
   inline:
-    "ml-2.5 inline-flex h-[21px] items-center gap-0.5 rounded border border-input bg-card px-2 align-middle text-(length:--t-s) font-normal text-primary shadow-btn transition hover:border-primary hover:bg-accent active:scale-[0.98]",
+    "ml-2.5 inline-flex h-[21px] items-center gap-0.5 rounded border border-input bg-card px-2 align-middle text-(length:--text-note) font-normal text-primary shadow-btn transition hover:border-primary hover:bg-accent active:scale-[0.98]",
   /** 明細カード右上 */
   toolbar: cn(
     buttonVariants({ variant: "outline", size: "sm" }),
@@ -22,7 +23,7 @@ const LOOK = {
   ),
   /** 表の最下部いっぱい */
   bottom:
-    "flex h-10 w-full items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-primary/60 bg-[#f6faff] text-(length:--t-m) font-semibold text-primary-strong transition hover:border-solid hover:border-primary hover:bg-accent active:scale-[0.995]",
+    "flex h-10 w-full items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-primary/60 bg-[#f6faff] text-(length:--text-data) font-semibold text-primary-strong transition hover:border-solid hover:border-primary hover:bg-accent active:scale-[0.995]",
 };
 
 /**
@@ -92,15 +93,9 @@ export function ProductPicker({
           >
             <span className="text-muted-foreground">追加先</span>
             {categories.map((name, i) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={target === i}
-                onClick={() => setTarget(i)}
-                className="rounded-full border border-input bg-card px-2 py-0.5 transition hover:border-primary aria-pressed:border-primary aria-pressed:bg-[#dbeafe] aria-pressed:font-semibold aria-pressed:text-primary-strong"
-              >
+              <ToggleChip key={name} on={target === i} onClick={() => setTarget(i)}>
                 {name}
-              </button>
+              </ToggleChip>
             ))}
           </div>
         )}

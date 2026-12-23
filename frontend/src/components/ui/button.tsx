@@ -5,7 +5,7 @@ import { Loader2Icon } from "lucide-react";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-(--r-c) border border-transparent text-(length:--t-m) font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-(--radius-control) border border-transparent text-(length:--text-data) font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
@@ -19,10 +19,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-(--h-btn) gap-1.5 px-3",
-        sm: "h-[calc(var(--h-btn)-6px)] gap-1 px-2.5 text-(length:--t-s)",
+        default: "h-(--control-height) gap-1.5 px-3",
+        sm: "h-[calc(var(--control-height)-6px)] gap-1 px-2.5 text-(length:--text-note)",
         lg: "h-10 gap-2 px-4",
-        icon: "size-(--h-btn)",
+        icon: "size-(--control-height)",
         "icon-sm": "size-7",
       },
     },

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CircleCheck, ShieldAlert, TriangleAlert } from "lucide-react";
 import { RouteStepper } from "@/components/estimate/route-stepper";
+import { FailureNotice } from "@/components/patterns/failure-notice";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,9 +14,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError } from "@/lib/api";
+import { useApiQuery } from "@/hooks/use-api-query";
+import { api } from "@/lib/api";
+import type { ApiError } from "@/lib/api-client";
 import { pct, yen } from "@/lib/format";
-import type { ApprovalRoute, Line, Totals, Violation } from "@/lib/types";
+import type { Line, Totals, Violation } from "@/lib/types";
 
 /** 承認申請。業務ルールに触れるときだけ、例外承認の理由を必須にする。 */
 export function SubmitDialog({
@@ -36,26 +39,17 @@ export function SubmitDialog({
   warnings: string[];
   dirty: boolean;
   onClose: () => void;
-  /** 申請する。例外承認の理由がサーバーで不足と判定されたら、そのメッセージを返す */
-  onSubmit: (reason: string) => Promise<string | null>;
+  /** 申請する。このダイアログの中で直せる失敗なら、そのエラーを返す */
+  onSubmit: (reason: string) => Promise<ApiError | null>;
 }) {
   const [reason, setReason] = useState("");
+  /** 理由欄の下に出すエラー */
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const required = violations.length > 0;
-  const [route, setRoute] = useState<ApprovalRoute | string | null>(null);
-
-  // ルートの決め方はサーバーだけが持つ。開いたときの明細で計算してもらう。
-  useEffect(() => {
-    let alive = true;
-    api.previewRoute(estimateId, lines).then(
-      (r) => alive && setRoute(r.route),
-      (e) => alive && setRoute((e as ApiError).message),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [estimateId, lines]);
+  // ルートの決め方はサーバーだけが持つ。いまの明細で計算してもらう。
+  const preview = useApiQuery(lines, (signal) => api.previewRoute(estimateId, lines, signal));
 
   async function submit() {
     if (required && !reason.trim()) {
@@ -64,7 +58,10 @@ export function SubmitDialog({
       return;
     }
     setBusy(true);
-    setError(await onSubmit(reason.trim()));
+    setFailure(null);
+    const e = await onSubmit(reason.trim());
+    if (e?.code === "exception_reason_required") setError(e.message);
+    else setFailure(e);
     setBusy(false);
   }
 
@@ -91,7 +88,7 @@ export function SubmitDialog({
         </dl>
 
         {required ? (
-          <div className="rounded-lg border border-[#ddb066] bg-warn-soft p-3">
+          <div className="rounded-lg border border-warn-border bg-warn-soft p-3">
             <p className="flex items-center gap-1.5 font-semibold text-warn">
               <ShieldAlert className="size-4" />
               例外承認が必要です
@@ -127,7 +124,7 @@ export function SubmitDialog({
             )}
           </div>
         ) : (
-          <p className="flex items-center gap-1.5 rounded-lg border border-[#a5d8c6] bg-good-soft px-3 py-2 text-good">
+          <p className="flex items-center gap-1.5 rounded-lg border border-good-border bg-good-soft px-3 py-2 text-good">
             <CircleCheck className="size-4 flex-none" />
             業務ルールの確認が済みました。このまま申請できます。
           </p>
@@ -137,14 +134,19 @@ export function SubmitDialog({
             この見積の承認ルート
             {required && <span className="text-xs text-warn">例外ルール該当のため、事業部長の承認が追加されます</span>}
           </h3>
-          {route === null ? (
+          {preview.data ? (
+            <RouteStepper route={preview.data.route} />
+          ) : preview.error ? (
+            <p className="text-xs text-destructive">
+              承認ルートを表示できません。{preview.error.message}
+              <Button variant="link" size="sm" onClick={preview.reload}>
+                再読み込み
+              </Button>
+            </p>
+          ) : (
             <p role="status" className="py-3 text-center text-xs text-muted-foreground">
               ルートを確認しています
             </p>
-          ) : typeof route === "string" ? (
-            <p className="text-xs text-destructive">承認ルートを表示できません。{route}</p>
-          ) : (
-            <RouteStepper route={route} />
           )}
         </section>
         {warnings.map((w) => (
@@ -154,6 +156,9 @@ export function SubmitDialog({
           </p>
         ))}
 
+        {failure && (
+          <FailureNotice failure={{ error: failure, retry: submit }} busy={busy} onDismiss={() => setFailure(null)} />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
             編集に戻る

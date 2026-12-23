@@ -29,3 +29,11 @@ export function useMasters() {
   }, []);
   return masters;
 }
+
+/** 取引先の選択肢。よみがなとコードでも探せるようにする。 */
+export const customerOptions = (customers: Masters["customers"]) =>
+  customers.map((c) => ({ value: c.id, label: c.name, keywords: `${c.kana} ${c.id}` }));
+
+/** 担当者の選択肢。 */
+export const assigneeOptions = (assignees: Masters["assignees"]) =>
+  assignees.map((a) => ({ value: a.id, label: a.name }));

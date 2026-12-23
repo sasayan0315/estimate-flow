@@ -23,6 +23,8 @@ AIは提案まで、判断は人。提案の根拠をその場で確かめて直
 
 ## アーキテクチャ
 
+画面やAPIを足すときの決まりごとと手順、本番化するときの拡張ポイントは [設計と開発の決まりごと](docs/architecture.md) にまとめています。
+
 ```mermaid
 flowchart LR
   user(["ブラウザ"])
@@ -30,7 +32,7 @@ flowchart LR
   subgraph web["frontend — Next.js App Router"]
     ui["UI<br/>components/"]
     calc["即時計算・入力検証<br/>lib/estimate.ts"]
-    client["APIクライアント・通信ログ<br/>lib/api.ts"]
+    client["APIクライアント・通信ログ<br/>lib/api.ts, api-client.ts"]
     proxy["API Proxy<br/>rewrites /api/*"]
     ui --> calc
     ui --> client
@@ -103,8 +105,8 @@ sequenceDiagram
 - **高密度 ⇄ ゆったりの切り替え。** 1画面の情報量を重視する日本の業務画面と、確認・閲覧向けの余白を両立させました。寸法はCSSカスタムプロパティだけで切り替わるので、入力中の状態は変わりません。
 - **shadcn/ui を業務画面向けに調整。** 入力欄と自動計算の見分け、Enterと矢印でのセル移動、全角数字の入力、検索できる取引先選択、日付のクイック選択などを加えています。
 - **Goは標準ライブラリだけ。** `net/http` のルーティングと `log/slog` で足りる規模なので、外部依存を持たせていません。
-- **同時編集の保護。** `version` による楽観ロックで、古い内容での上書きを `409` で止めます。
-- **テスト。** Goは業務ルールの境目（ちょうど25%、過去最高と同額など）を含めてカバレッジ約94%（`internal/` 以下）。PlaywrightのE2E 36件で、ダッシュボード・検索とページング・入力検証・AI・2段階と3段階の承認・差戻し・競合・印刷・画面幅を確認しています。
+- **同時編集の保護。** 保存・申請・承認・取下げなど、保存済みの見積を変える操作はすべて `version` を確かめ、古い画面からの操作を `409` で止めます。競合や通信断のときも編集中の内容は残し、読み込み直すか再試行するかを選べます。
+- **テスト。** Goは業務ルールの境目（ちょうど25%、過去最高と同額など）を含めてカバレッジ約94%（`internal/` 以下）。税込金額は同じ計算例をGoと画面の両方のテストで読み、ずれを防ぎます。PlaywrightのE2E 45件で、ダッシュボード・検索とページング・入力検証・AI・2段階と3段階の承認・差戻し・競合・通信断・印刷・画面幅を確認しています。
 
 ![例外ルートの承認画面。右に縦型の承認ルート図と承認者の操作](docs/approval.png)
 
@@ -121,7 +123,7 @@ make dev      # http://localhost:3000 （APIは http://127.0.0.1:8787）
 
 | コマンド | 内容 |
 | --- | --- |
-| `make test` | 整形の確認、`go vet`、`go test -race`、型チェック、lint |
+| `make test` | 整形の確認、`go vet`、`go test -race`、画面側の単体テスト、型チェック、lint |
 | `make e2e` | 専用ポート（3100 / 8797）で本番ビルドを起動し、Chromiumで操作を確認。初回だけ `pnpm --dir frontend exec playwright install chromium` が必要 |
 | `make fmt` | `gofmt` と Prettier で整形 |
 | `make start` | 本番ビルドで起動 |
@@ -170,7 +172,7 @@ Vercel では Root Directory を `frontend` にし、`BACKEND_URL` にAPIのURL�
 | POST | `/api/estimates/{id}/submit` | 承認申請 |
 | POST | `/api/estimates/{id}/approve` | 現在の段階を承認し、次の段階か承認済へ進める |
 | POST | `/api/estimates/{id}/reject` | コメントを付けて作成中へ差し戻す |
-| POST | `/api/estimates/{id}/withdraw` | 申請の取り下げ |
+| POST | `/api/estimates/{id}/withdraw` | 申請の取り下げ。ほかの更新と同じく `version` が必要 |
 | POST | `/api/estimates/{id}/mark-sent` | 承認済の見積を顧客提出済にする |
 | POST | `/api/demo/reset` | 28案件を初期化 |
 
@@ -184,10 +186,13 @@ backend/
   internal/store         架空データとインメモリ保管
   internal/handler       ルーティング、JSON、CORS
 frontend/
-  src/app                ルーティングと全体のスタイル
-  src/components         app（ヘッダー・ガイド・通信ログ）、dashboard、list、estimate、form、ui（shadcn/ui）
+  src/app                ルーティング
+  src/components         app（ヘッダー・ガイド・通信ログ）、dashboard、list、estimate、patterns（業務画面の定番部品）、form、ui（shadcn/ui）
+  src/hooks              読み込みと更新、マスタ
   src/lib                APIクライアント、計算と検証、画面共通の状態
+  src/styles             色と寸法の変数、共通の見た目、印刷
   e2e                    Playwright
+docs/architecture.md     設計と開発の決まりごと
 ```
 
 ## ライセンス

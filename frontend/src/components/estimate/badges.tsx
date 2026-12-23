@@ -1,30 +1,21 @@
 import { ArrowUpRight, CircleAlert, FileText, History, PencilLine } from "lucide-react";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import type { Tone } from "@/components/patterns/tone";
 import { SOURCE_LABEL, STATUS_LABEL } from "@/lib/estimate";
 import type { SourceKind, Status } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
-const STATUS_COLOR: Record<Status, string> = {
-  draft: "bg-slate-100 text-slate-600",
-  ai_draft: "bg-ai-soft text-ai",
-  pending_approval: "bg-warn-soft text-warn",
-  approved: "bg-accent text-primary-strong",
-  sent_to_customer: "bg-good-soft text-good",
+/** 見積のステータスの配色。バッジとダッシュボードの棒グラフで同じ色を使う。 */
+export const STATUS_TONE: Record<Status, Tone> = {
+  draft: "neutral",
+  ai_draft: "ai",
+  pending_approval: "warn",
+  approved: "info",
+  sent_to_customer: "good",
 };
 
-export function StatusBadge({ status, className }: { status: Status; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-px text-(length:--t-s) whitespace-nowrap",
-        STATUS_COLOR[status],
-        className,
-      )}
-    >
-      <span className="size-1.5 rounded-full bg-current" />
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
+export const EstimateStatusBadge = ({ status }: { status: Status }) => (
+  <StatusBadge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</StatusBadge>
+);
 
 const SOURCE_ICON: Record<SourceKind, typeof FileText> = {
   ai: FileText,

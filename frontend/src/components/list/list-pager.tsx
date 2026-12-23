@@ -1,33 +1,28 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectField } from "@/components/form/select-field";
 import { yen } from "@/lib/format";
 import { PER_PAGE, updateFilter } from "@/lib/list-filter";
 import type { EstimateList } from "@/lib/types";
 
 const pageButton =
-  "flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-md border border-input bg-card px-1.5 text-(length:--t-m) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong disabled:pointer-events-none disabled:text-slate-400 disabled:shadow-none aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-white";
+  "flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-md border border-input bg-card px-1.5 text-(length:--text-data) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong disabled:pointer-events-none disabled:text-slate-400 disabled:shadow-none aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-white";
 
 /** 一覧の下端。件数の範囲、ページ送り、条件に合う全件の合計。見積は最大50件なので、ページ番号は省略しない。 */
 export function ListPager({ data: d }: { data: EstimateList }) {
   const from = (d.page - 1) * d.perPage + 1;
   const go = (page: number) => updateFilter({ page });
   return (
-    <div className="mx-(--gut) mb-(--gut) flex flex-none flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-(length:--t-b) text-muted-foreground">
-      <span data-testid="range" className="text-(length:--t-m) text-foreground">
+    <div className="mx-(--space-page) mb-(--space-page) flex flex-none flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-(length:--text-body) text-muted-foreground">
+      <span data-testid="range" className="text-(length:--text-data) text-foreground">
         {d.total === 0 ? "0件" : `${from}〜${from + d.items.length - 1}件 / 全${d.total}件`}
       </span>
-      <Select value={String(d.perPage)} onValueChange={(v) => updateFilter({ perPage: Number(v) })}>
-        <SelectTrigger asUnstyled className="field w-20 justify-between" aria-label="1ページの件数">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper" className="min-w-20">
-          {PER_PAGE.map((n) => (
-            <SelectItem key={n} value={String(n)}>
-              {n}件
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <SelectField
+        value={String(d.perPage)}
+        onChange={(v) => updateFilter({ perPage: Number(v) })}
+        options={PER_PAGE.map((n) => ({ value: String(n), label: `${n}件` }))}
+        aria-label="1ページの件数"
+        className="w-20"
+      />
       <nav aria-label="ページ送り" className="flex items-center gap-1">
         <button type="button" className={pageButton} disabled={d.page === 1} onClick={() => go(d.page - 1)}>
           <ChevronLeft className="size-3.5" />
@@ -50,7 +45,7 @@ export function ListPager({ data: d }: { data: EstimateList }) {
           <ChevronRight className="size-3.5" />
         </button>
       </nav>
-      <span className="ml-auto px-(--px)">
+      <span className="ml-auto px-(--space-card-x)">
         合計（税抜）<b className="ml-1.5 text-[15px] text-foreground">¥{yen(d.subtotalSum)}</b>
       </span>
     </div>

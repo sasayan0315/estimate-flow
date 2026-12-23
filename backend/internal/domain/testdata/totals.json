@@ -1,0 +1,154 @@
+{
+  "comment": "Go（domain/totals_test.go）と画面（src/lib/estimate.test.ts）が同じ値になることを確かめる。計算規則を変えたら両方を直す。",
+  "cases": [
+    {
+      "name": "税の端数は切り捨て（109円→税10円）",
+      "lines": [
+        {
+          "repeat": 1,
+          "quantity": 1,
+          "unitCost": 50,
+          "unitPrice": 109
+        }
+      ],
+      "want": {
+        "subtotal": 109,
+        "cost": 50,
+        "profit": 59,
+        "tax": 10,
+        "total": 119
+      }
+    },
+    {
+      "name": "小計9円は税0円",
+      "lines": [
+        {
+          "repeat": 1,
+          "quantity": 1,
+          "unitCost": 1,
+          "unitPrice": 9
+        }
+      ],
+      "want": {
+        "subtotal": 9,
+        "cost": 1,
+        "profit": 8,
+        "tax": 0,
+        "total": 9
+      }
+    },
+    {
+      "name": "行ごとに四捨五入してから足す（0.5円×100行）",
+      "lines": [
+        {
+          "repeat": 100,
+          "quantity": 0.5,
+          "unitCost": 1,
+          "unitPrice": 1
+        }
+      ],
+      "want": {
+        "subtotal": 100,
+        "cost": 100,
+        "profit": 0,
+        "tax": 10,
+        "total": 110
+      }
+    },
+    {
+      "name": "小数の数量（2.5×1,001円→2,503円）",
+      "lines": [
+        {
+          "repeat": 1,
+          "quantity": 2.5,
+          "unitCost": 700,
+          "unitPrice": 1001
+        }
+      ],
+      "want": {
+        "subtotal": 2503,
+        "cost": 1750,
+        "profit": 753,
+        "tax": 250,
+        "total": 2753
+      }
+    },
+    {
+      "name": "小数第3位の数量",
+      "lines": [
+        {
+          "repeat": 1,
+          "quantity": 0.125,
+          "unitCost": 3333,
+          "unitPrice": 9999
+        },
+        {
+          "repeat": 1,
+          "quantity": 1.375,
+          "unitCost": 777,
+          "unitPrice": 12345
+        }
+      ],
+      "want": {
+        "subtotal": 18224,
+        "cost": 1485,
+        "profit": 16739,
+        "tax": 1822,
+        "total": 20046
+      }
+    },
+    {
+      "name": "100行・端数が混ざる",
+      "lines": [
+        {
+          "repeat": 33,
+          "quantity": 1,
+          "unitCost": 333,
+          "unitPrice": 999
+        },
+        {
+          "repeat": 33,
+          "quantity": 1.5,
+          "unitCost": 1111,
+          "unitPrice": 2223
+        },
+        {
+          "repeat": 34,
+          "quantity": 7,
+          "unitCost": 12345,
+          "unitPrice": 67891
+        }
+      ],
+      "want": {
+        "subtotal": 16301080,
+        "cost": 3004110,
+        "profit": 13296970,
+        "tax": 1630108,
+        "total": 17931188
+      }
+    },
+    {
+      "name": "1行の金額が上限ちょうどの100行",
+      "lines": [
+        {
+          "repeat": 100,
+          "quantity": 999999,
+          "unitCost": 999999,
+          "unitPrice": 1000001
+        }
+      ],
+      "want": {
+        "subtotal": 99999999999900,
+        "cost": 99999800000100,
+        "profit": 199999800,
+        "tax": 9999999999990,
+        "total": 109999999999890
+      }
+    }
+  ],
+  "overLimit": {
+    "quantity": 999999,
+    "unitCost": 1,
+    "unitPrice": 1000002
+  }
+}

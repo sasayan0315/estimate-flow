@@ -78,7 +78,7 @@ func (m *Memory) Create(e domain.Estimate) (domain.Estimate, error) {
 	m.counter++
 	e.ID = fmt.Sprintf("EST-%d-%04d", m.now().Year(), m.counter)
 	m.items = slices.Insert(m.items, 0, e.Clone())
-	return e, nil
+	return e.Clone(), nil // 分類などはマスタと共有しているため、複製して返す
 }
 
 // Update は読み取りから書き込みまでを1つのロックで行う。fn がエラーを返せば何も変えない。

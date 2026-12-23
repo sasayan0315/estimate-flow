@@ -2,7 +2,7 @@ import { Check, FileText } from "lucide-react";
 import { SourceBadge } from "@/components/estimate/badges";
 import { Button } from "@/components/ui/button";
 import { pastAverageOf } from "@/lib/estimate";
-import { yen } from "@/lib/format";
+import { pct, yen } from "@/lib/format";
 import type { Estimate, Line, Source } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -31,17 +31,17 @@ export function EvidencePane({
 }) {
   const compare = lines.filter((x) => x.pastPrices.length > 0 && x.unitPrice !== null).slice(0, 8);
   return (
-    <div className="space-y-3 px-3.5 py-3 text-(length:--t-b) [&>section+section+section]:border-t [&>section+section+section]:border-[#d5e0f0] [&>section+section+section]:pt-3">
+    <div className="space-y-3 px-3.5 py-3 text-(length:--text-body) [&>section+section+section]:border-t [&>section+section+section]:border-assist-line [&>section+section+section]:pt-3">
       <section
         id="evidence-card"
         data-testid="evidence"
         tabIndex={-1}
         aria-label="選んだ明細の根拠"
-        className="rounded-lg border border-[#b4c8e8] bg-white p-3 outline-none"
+        className="rounded-lg border border-assist-border bg-white p-3 outline-none"
       >
         {l ? (
           <>
-            <h3 className="mb-1.5 flex items-center justify-between gap-2 text-(length:--t-m) font-semibold">
+            <h3 className="mb-1.5 flex items-center justify-between gap-2 text-(length:--text-data) font-semibold">
               <span>{l.name || "（品名未入力）"}</span>
               <SourceBadge kind={l.source.kind} />
             </h3>
@@ -63,11 +63,11 @@ export function EvidencePane({
       </section>
 
       <section>
-        <h3 className="text-(length:--t-m) font-semibold">参照した過去案件</h3>
+        <h3 className="text-(length:--text-data) font-semibold">参照した過去案件</h3>
         {estimate.similarCases.map((c) => (
           <div
             key={c.title}
-            className="grid grid-cols-[42px_1fr_auto] items-center gap-x-2 border-b border-[#d5e0f0] py-1.5 last:border-b-0"
+            className="grid grid-cols-[42px_1fr_auto] items-center gap-x-2 border-b border-assist-line py-1.5 last:border-b-0"
           >
             <b className="text-[15px] leading-tight text-good">
               {c.similarity}
@@ -77,11 +77,11 @@ export function EvidencePane({
               <p className="truncate" title={c.title}>
                 {c.title}
               </p>
-              <p className="text-(length:--t-xs) text-muted-foreground">類似度・{c.monthsAgo}か月前に受注</p>
+              <p className="text-(length:--text-caption) text-muted-foreground">類似度・{c.monthsAgo}か月前に受注</p>
             </div>
             <div className="text-right leading-snug">
               {yen(c.amount)}
-              <p className="text-(length:--t-xs) text-muted-foreground">粗利率 {(c.margin * 100).toFixed(1)}%</p>
+              <p className="text-(length:--text-caption) text-muted-foreground">粗利率 {pct(c.margin)}</p>
             </div>
           </div>
         ))}
@@ -89,8 +89,8 @@ export function EvidencePane({
 
       {compare.length > 0 && (
         <section>
-          <h3 className="mb-1.5 text-(length:--t-m) font-semibold">売価単価の比較</h3>
-          <table className="w-full table-fixed text-(length:--t-s)">
+          <h3 className="mb-1.5 text-(length:--text-data) font-semibold">売価単価の比較</h3>
+          <table className="w-full table-fixed text-(length:--text-note)">
             <colgroup>
               <col />
               <col className="w-[5.6em]" />
@@ -98,7 +98,7 @@ export function EvidencePane({
               <col className="w-[5em]" />
             </colgroup>
             <thead>
-              <tr className="bg-[#e6edf8] text-(length:--t-xs) text-[#43526a] [&>th]:px-1 [&>th]:py-0.5 [&>th]:font-semibold">
+              <tr className="bg-[#e6edf8] text-(length:--text-caption) text-[#43526a] [&>th]:px-1 [&>th]:py-0.5 [&>th]:font-semibold">
                 <th className="text-left">品名</th>
                 <th className="text-right">今回</th>
                 <th className="text-right">過去平均</th>
@@ -110,7 +110,7 @@ export function EvidencePane({
                 const avg = pastAverageOf(x)!;
                 const d = Math.round(((x.unitPrice! - avg) / avg) * 1000) / 10;
                 return (
-                  <tr key={x.id} className="[&>td]:border-b [&>td]:border-[#d5e0f0] [&>td]:px-1 [&>td]:py-1">
+                  <tr key={x.id} className="[&>td]:border-b [&>td]:border-assist-line [&>td]:px-1 [&>td]:py-1">
                     <td className="truncate" title={x.name}>
                       {x.name}
                     </td>
@@ -148,13 +148,13 @@ function SpecExcerpt({ source: s }: { source: Source }) {
           <i className="h-1 w-12 rounded bg-slate-300" />
         </div>
         {bars("w-1/4")}
-        <div className="my-0.5 rounded-sm border-[1.5px] border-ai bg-ai/10 px-2 py-1 text-(length:--t-s)">
+        <div className="my-0.5 rounded-sm border-[1.5px] border-ai bg-ai/10 px-2 py-1 text-(length:--text-note)">
           {s.excerpt}
         </div>
         {bars("w-1/5")}
         {bars("w-1/3")}
       </div>
-      <figcaption className="mt-1 flex items-center gap-1 text-(length:--t-xs) text-muted-foreground">
+      <figcaption className="mt-1 flex items-center gap-1 text-(length:--text-caption) text-muted-foreground">
         <FileText className="size-3" />
         {s.document}　{s.page}ページ
       </figcaption>

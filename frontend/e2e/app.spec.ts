@@ -1,13 +1,13 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
 
-/** JSエラーとコンソールエラーを集め、1件でもあれば失敗にする。4xx の応答ログは業務エラーの確認で意図的に出すため除く。 */
+/** JSエラーとコンソールエラーを集め、1件でもあれば失敗にする。通信の失敗を示すログは、異常系の確認で意図的に出すため除く。 */
 const test = base.extend<{ jsErrors: string[] }>({
   jsErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       page.on("console", (m) => {
-        if (m.type() === "error" && !/status of 4\d\d/.test(m.text())) errors.push(m.text());
+        if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text());
       });
       await use(errors);
       expect(errors, "JSエラー").toEqual([]);
@@ -392,39 +392,171 @@ test("承認申請：未保存の変更を保存してから申請する", async
   await expect(cell(page, "L01", "quantity")).toHaveValue("30");
 });
 
-test("版の競合：ほかで更新された見積は上書きしない", async ({ page, request }) => {
-  await open(page);
+/** ほかの人が先に案件名を変えて保存した状態を作る。 */
+async function saveByOther(request: APIRequestContext, title: string) {
   const e = await (await request.get(`/api${MAIN}`)).json();
-  const lines = e.lines.map(
-    ({ id, category, name, spec, quantity, unit, unitCost, unitPrice, source }: Record<string, unknown>) => ({
-      id,
-      category,
-      name,
-      spec,
-      quantity,
-      unit,
-      unitCost,
-      unitPrice,
-      source,
-    }),
-  );
-  const other = await request.put(`/api${MAIN}`, {
-    data: {
-      version: e.version,
-      title: "別の人の変更",
-      customerId: e.customerId,
-      assigneeId: e.assigneeId,
-      status: e.status,
-      issueDate: e.issueDate,
-      validUntil: e.validUntil,
-      lines,
-    },
+  const keys = ["id", "catalogKey", "category", "name", "spec", "quantity", "unit", "unitCost", "unitPrice", "source"];
+  const pick = (o: Record<string, unknown>, ks: string[]) =>
+    Object.fromEntries(ks.filter((k) => k in o).map((k) => [k, o[k]]));
+  const header = pick(e, ["version", "customerId", "assigneeId", "status", "issueDate", "validUntil"]);
+  const res = await request.put(`/api${MAIN}`, {
+    data: { ...header, title, lines: e.lines.map((l: Record<string, unknown>) => pick(l, keys)) },
   });
-  expect(other.ok()).toBeTruthy();
+  expect(res.ok()).toBeTruthy();
+}
+const failure = (page: Page) => page.getByRole("alert", { name: "処理できませんでした" });
+/** 応答を止めておき、release で流す。 */
+async function hold(page: Page, url: string) {
+  let release = () => {};
+  const gate = new Promise<void>((ok) => (release = ok));
+  await page.route(url, async (route) => {
+    await gate;
+    await route.continue().catch(() => {}); // 画面側で中断済みのことがある
+  });
+  return release;
+}
+
+test("版の競合：上書きも破棄もせず、利用者が選んでから最新を読み込む", async ({ page, request }) => {
+  await open(page);
+  await saveByOther(request, "別の人の変更");
   await cell(page, "L01", "quantity").fill("5");
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await toast(page, "ほかの操作で見積が更新されています").getByRole("button", { name: "最新を読み込む" }).click();
+  await expect(failure(page)).toContainText("ほかの操作で見積が更新されています");
+  await expect(failure(page)).toContainText("編集中の内容は、この画面に残っています");
+  await expect(cell(page, "L01", "quantity")).toHaveValue("5");
+  await expect(page.getByTestId("dirty-badge")).toBeVisible();
+
+  // 読み込みに失敗しても、編集中の内容は消えない
+  await page.route(`**/api${MAIN}`, (route) => route.abort());
+  await failure(page).getByRole("button", { name: "編集を破棄して最新を読み込む" }).click();
+  await expect(failure(page)).toContainText("APIに接続できません");
+  await expect(cell(page, "L01", "quantity")).toHaveValue("5");
+  await page.unroute(`**/api${MAIN}`);
+  await failure(page).getByRole("button", { name: "もう一度試す" }).click();
   await expect(page.getByLabel("案件名")).toHaveValue("別の人の変更");
+  await expect(cell(page, "L01", "quantity")).toHaveValue("24");
+  await expect(failure(page)).toHaveCount(0);
+});
+
+test("古い画面からの取り下げ：先に進んだ承認を消さない", async ({ page, request }) => {
+  await open(page, "/estimates/EST-2026-0403");
+  expect((await request.post("/api/estimates/EST-2026-0403/approve", { data: { version: 1 } })).ok()).toBeTruthy();
+  await page.getByRole("button", { name: "申請を取り下げる" }).click();
+  await expect(failure(page)).toContainText("ほかの操作で見積が更新されています");
+  await failure(page).getByRole("button", { name: "最新を読み込む" }).click();
+  await expect(routeStep(page, "一次承認")).toHaveAttribute("data-state", "done");
+  await expect(routeStep(page, "例外承認")).toHaveAttribute("aria-current", "step");
+});
+
+test("ほかの人が申請済み：編集中の内容を残して知らせる", async ({ page, request }) => {
+  await open(page);
+  expect((await request.post(`/api${MAIN}/submit`, { data: { version: 1 } })).ok()).toBeTruthy();
+  await cell(page, "L01", "quantity").fill("6");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(failure(page)).toBeVisible();
+  await expect(cell(page, "L01", "quantity")).toHaveValue("6");
+  await failure(page).getByRole("button", { name: "編集を破棄して最新を読み込む" }).click();
+  await expect(page.getByRole("complementary", { name: "承認・提出ルート" })).toBeVisible();
+});
+
+test("保存の失敗：500でも通信断でも編集内容が残り、再試行で保存できる", async ({ page }) => {
+  await open(page);
+  await cell(page, "L01", "quantity").fill("31");
+  const error = { error: { code: "internal", message: "サーバーでエラーが発生しました" } };
+  await page.route(`**/api${MAIN}`, (route) => route.fulfill({ status: 500, json: error }));
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(failure(page)).toContainText("サーバーでエラーが発生しました");
+  await page.unroute(`**/api${MAIN}`);
+  await page.route(`**/api${MAIN}`, (route) => route.abort());
+  await failure(page).getByRole("button", { name: "もう一度試す" }).click();
+  await expect(failure(page)).toContainText("APIに接続できません");
+  await expect(cell(page, "L01", "quantity")).toHaveValue("31");
+  await page.unroute(`**/api${MAIN}`);
+  await failure(page).getByRole("button", { name: "もう一度試す" }).click();
+  await expect(toast(page, "保存しました")).toBeVisible();
+  await expect(failure(page)).toHaveCount(0);
+  await page.reload();
+  await expect(cell(page, "L01", "quantity")).toHaveValue("31");
+});
+
+test("申請の通信断：入力した理由を残したまま、ダイアログから再試行できる", async ({ page }) => {
+  await open(page, "/estimates/EST-2026-0398");
+  await page.getByRole("button", { name: "承認申請" }).click();
+  const dialog = page.getByRole("dialog", { name: "承認申請" });
+  await dialog.getByLabel(/例外承認の理由/).fill("継続取引のため");
+  await page.route("**/submit", (route) => route.abort());
+  await dialog.getByRole("button", { name: "例外承認で申請する" }).click();
+  await expect(failure(page)).toContainText("APIに接続できません");
+  await expect(dialog.getByLabel(/例外承認の理由/)).toHaveValue("継続取引のため");
+  await page.unroute("**/submit");
+  await dialog.getByRole("button", { name: "もう一度試す" }).click();
+  await expect(toast(page, "承認申請しました")).toBeVisible();
+  await expect(routeStep(page, "申請").first()).toContainText("継続取引のため");
+});
+
+test("AIの応答待ちで申請：遅れて届いた提案を反映しない", async ({ page, request }) => {
+  await open(page);
+  const release = await hold(page, "**/ai-suggest");
+  await page.getByRole("button", { name: "サンプルPDF資料を読み込んで見積作成" }).click();
+  await expect(page.getByText("処理中", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "承認申請" }).click();
+  await expect(page.getByTestId("chat-log")).toContainText("処理を中止しました");
+  await page.getByRole("dialog", { name: "承認申請" }).getByRole("button", { name: "申請する" }).click();
+  await expect(toast(page, "承認申請しました")).toBeVisible();
+  release();
+  await page.waitForTimeout(1800); // 中止していなければ、反映が終わっている時間
+  await expect(page.locator("tr.ln")).toHaveCount(10);
+  await expect(toast(page, /AIが/)).toHaveCount(0);
+  await expect(page.getByTestId("dirty-badge")).toHaveCount(0);
+  await page.getByRole("button", { name: "PDFプレビュー" }).click();
+  const saved = await (await request.get(`/api${MAIN}`)).json();
+  await expect(page.locator(".sheet")).toContainText(`¥${saved.totals.total.toLocaleString("ja-JP")}`);
+});
+
+test("AIの応答待ちで画面を移動：移動先に影響しない", async ({ page }) => {
+  await open(page);
+  const release = await hold(page, "**/ai-suggest");
+  await page.getByRole("button", { name: "粗利率30%へ自動調整" }).click();
+  await page.getByRole("navigation", { name: "メイン" }).getByRole("link", { name: "見積一覧" }).click();
+  await page.getByRole("link", { name: /会議室リニューアル/ }).click();
+  await expect(cell(page, "L01", "quantity")).toBeVisible();
+  release();
+  await page.waitForTimeout(1400);
+  await expect(toast(page, /AIが/)).toHaveCount(0);
+  await expect(page.getByTestId("dirty-badge")).toHaveCount(0);
+});
+
+test("AIの応答待ちでデモ初期化：初期状態のまま変わらない", async ({ page }) => {
+  await open(page);
+  const release = await hold(page, "**/ai-suggest");
+  await page.getByRole("button", { name: "サンプルPDF資料を読み込んで見積作成" }).click();
+  await page.getByRole("button", { name: "デモ初期化" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "初期化する" }).click();
+  await expect(toast(page, "28案件を初期状態に戻しました")).toBeVisible();
+  release();
+  await page.waitForTimeout(1800);
+  await expect(page.locator("tr.ln")).toHaveCount(10);
+  await expect(page.getByText("待機中")).toBeVisible();
+});
+
+test("PDFプレビュー：開いている間に届いたAIの提案で、内容が変わらない", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "粗利率30%へ自動調整" }).click();
+  await page.getByRole("button", { name: "PDFプレビュー" }).click();
+  const total = await page.locator(".sheet b").innerText();
+  await expect(toast(page, /AIが\d+行の売価を変更/)).toBeVisible();
+  await expect(page.locator(".sheet b")).toHaveText(total);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("kpi-margin")).toHaveText(/^30\.\d%$/);
+});
+
+test("金額の上限：1行が1兆円以上なら、保存する前に止める", async ({ page }) => {
+  await open(page);
+  await cell(page, "L01", "quantity").fill("999999");
+  await cell(page, "L01", "unitPrice").fill("1000002");
+  await expect(cell(page, "L01", "quantity")).toHaveAttribute("aria-invalid", "true");
+  await cell(page, "L01", "unitPrice").fill("1000001");
+  await expect(cell(page, "L01", "quantity")).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("新規見積：検証・作成・空の明細へのPDF読み込み", async ({ page }) => {

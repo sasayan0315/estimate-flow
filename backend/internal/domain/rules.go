@@ -17,13 +17,17 @@ const (
 	MarginThreshold = 0.25 // 下限。これを下回ると例外承認（ちょうど25%は通常承認）
 )
 
-// 入力の上限。桁の打ち間違いを保存前に止め、金額の合計を int64 の範囲に収める。
+// 入力の上限。桁の打ち間違いを保存前に止める。画面の lib/estimate.ts にも同じ値がある。
 const (
 	MaxLines    = 100
 	MaxQuantity = 999_999
 	MaxPrice    = 99_999_999
-	MaxText     = 120
-	MaxReason   = 500
+	// MaxLineAmount は1行の金額（数量×単価）の上限。
+	// 数量と単価の上限だけでは100行の合計が 2^53 を超え、JavaScript の数値で正確に表せなくなって、
+	// 画面とサーバーの税込金額がずれる。この上限なら、100行の税込合計でも十分に収まる。
+	MaxLineAmount = 999_999_999_999
+	MaxText       = 120
+	MaxReason     = 500
 )
 
 // 例外承認が必要になる理由。
@@ -123,6 +127,9 @@ func ValidateLines(lines []Line, categories int) []FieldError {
 			add("quantity", "not_positive", "数量は0より大きい値を入力してください")
 		} else if l.Quantity > MaxQuantity {
 			add("quantity", "too_large", "数量が大きすぎます")
+		}
+		if amount := max(lineAmount(l.Quantity, l.UnitPrice), lineAmount(l.Quantity, l.UnitCost)); amount > MaxLineAmount && l.Quantity <= MaxQuantity {
+			add("quantity", "amount_too_large", "金額が1兆円以上になります。数量か単価を確認してください")
 		}
 		validatePrice(l.UnitCost, "unitCost", "原価単価", add)
 		validatePrice(l.UnitPrice, "unitPrice", "売価単価", add)

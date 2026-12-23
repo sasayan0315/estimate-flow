@@ -5,6 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Combobox } from "@/components/form/combobox";
 import { DatePicker } from "@/components/form/date-picker";
+import { SelectField } from "@/components/form/select-field";
+import { FailureNotice } from "@/components/patterns/failure-notice";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,11 +17,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { api, ApiError, withMinDuration, type NewEstimate } from "@/lib/api";
+import { assigneeOptions, customerOptions, useMasters } from "@/hooks/use-masters";
+import { useMutation } from "@/hooks/use-mutation";
+import { api, type NewEstimate } from "@/lib/api";
+import { fieldMessage } from "@/lib/api-client";
 import { addDays, today } from "@/lib/dates";
 import { validateHeader } from "@/lib/estimate";
-import { useMasters } from "@/lib/masters";
 import type { FieldError } from "@/lib/types";
 
 export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
@@ -35,9 +38,9 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
   }));
   const [tried, setTried] = useState(false);
   const [serverErrors, setServerErrors] = useState<FieldError[]>([]);
-  const [busy, setBusy] = useState(false);
+  const { run, busy, failure } = useMutation();
   const errors = tried ? [...validateHeader(form), ...serverErrors] : [];
-  const err = (f: string) => errors.find((e) => e.field === f)?.message;
+  const err = (f: string) => fieldMessage(errors, f);
   const set = (p: Partial<NewEstimate>) => {
     setForm((f) => ({ ...f, ...p }));
     setServerErrors([]);
@@ -47,19 +50,18 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setTried(true);
     if (validateHeader(form).length) return;
-    setBusy(true);
-    try {
-      const res = await withMinDuration(api.create(form), 400);
-      toast.success(`${res.id} を作成しました`, {
-        description: "サンプルPDF資料の読み込みか、明細行の追加で入力できます",
-      });
-      router.push(`/estimates/${res.id}`);
-      onClose();
-    } catch (e) {
-      setServerErrors((e as ApiError).fields ?? []);
-      toast.error((e as ApiError).message);
-      setBusy(false);
-    }
+    const res = await run(() => api.create(form), {
+      onError: (e) => {
+        setServerErrors(e.fields);
+        return e.fields.length > 0; // 欄の下に出せるなら、お知らせは出さない
+      },
+    });
+    if (!res) return;
+    toast.success(`${res.id} を作成しました`, {
+      description: "サンプルPDF資料の読み込みか、明細行の追加で入力できます",
+    });
+    router.push(`/estimates/${res.id}`);
+    onClose();
   }
 
   return (
@@ -78,7 +80,7 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => set({ title: e.target.value })}
               aria-invalid={!!err("title")}
               placeholder="例：新オフィス 什器一式"
-              className="rounded-(--r-c) md:text-[13px]"
+              className="rounded-(--radius-control) md:text-[13px]"
             />
           </Row>
           <Row label="取引先" id="new-customer" error={err("customerId")} wide>
@@ -86,11 +88,7 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               id="new-customer"
               value={form.customerId}
               onChange={(customerId) => set({ customerId })}
-              options={(masters?.customers ?? []).map((c) => ({
-                value: c.id,
-                label: c.name,
-                keywords: `${c.kana} ${c.id}`,
-              }))}
+              options={customerOptions(masters?.customers ?? [])}
               placeholder="取引先を選択"
               searchPlaceholder="会社名・よみがなで検索"
               aria-invalid={!!err("customerId")}
@@ -98,32 +96,22 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
             />
           </Row>
           <Row label="案件種別" id="new-kind" error={err("kind")}>
-            <Select value={form.kind} onValueChange={(kind) => set({ kind })}>
-              <SelectTrigger asUnstyled id="new-kind" className="field h-8! w-full justify-between">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {masters?.kinds.map((k) => (
-                  <SelectItem key={k.id} value={k.id}>
-                    {k.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SelectField
+              id="new-kind"
+              value={form.kind}
+              onChange={(kind) => set({ kind })}
+              options={masters?.kinds.map((k) => ({ value: k.id, label: k.name })) ?? []}
+              className="h-8! w-full"
+            />
           </Row>
           <Row label="担当者" id="new-assignee" error={err("assigneeId")}>
-            <Select value={form.assigneeId} onValueChange={(assigneeId) => set({ assigneeId })}>
-              <SelectTrigger asUnstyled id="new-assignee" className="field h-8! w-full justify-between">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {masters?.assignees.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SelectField
+              id="new-assignee"
+              value={form.assigneeId}
+              onChange={(assigneeId) => set({ assigneeId })}
+              options={assigneeOptions(masters?.assignees ?? [])}
+              className="h-8! w-full"
+            />
           </Row>
           <Row label="見積日" id="new-issue" error={err("issueDate")}>
             <DatePicker
@@ -146,6 +134,11 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
               aria-invalid={!!err("validUntil")}
             />
           </Row>
+          {failure && (
+            <div className="col-span-2">
+              <FailureNotice failure={failure} />
+            </div>
+          )}
           <DialogFooter className="col-span-2 mt-1">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
               キャンセル

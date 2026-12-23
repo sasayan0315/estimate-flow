@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -17,7 +18,7 @@ export function PdfDialog({
   issueDate,
   validUntil,
   categories,
-  lines,
+  lines: current,
   onClose,
 }: {
   id: string;
@@ -30,6 +31,8 @@ export function PdfDialog({
   lines: Line[];
   onClose: () => void;
 }) {
+  // 開いた時点の明細で固定する。裏でAIの提案が反映されても、見ている見積書は途中で変わらない。
+  const [lines] = useState(current);
   const t = sum(lines);
   const cell = "border-b border-slate-300 px-1.5 py-1";
   return (

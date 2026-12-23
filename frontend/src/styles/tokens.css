@@ -1,0 +1,122 @@
+/*
+ * デザイントークン。色と、表示密度で変わる寸法を決める唯一の場所。
+ *
+ * - 寸法は「高密度」を既定にし、html の data-density="relaxed" で上書きする。
+ *   CSS変数だけで切り替わるので React は再描画されず、入力中の値も失われない。
+ * - 密度で変わる寸法は、両方のブロックに必ず書く。片方だけだと、切り替えても変わらない。
+ * - ここに置くのは複数の画面で使う寸法だけ。1つの表でしか使わない列幅などは、その表のCSSに置く
+ *   （例：estimate-lines.css の --col-*）。
+ * - 文字サイズは Tailwind の text-xs などと別名にしている。同じ名前を上書きすると、
+ *   shadcn/ui の部品まで大きさが変わるため。使うときは text-(length:--text-body) と書く。
+ */
+
+/* 1層目 キャンバス／2層目 白いカード／3層目 青みのAIパネル */
+:root {
+  --background: #e8edf4;
+  --foreground: #152033;
+  --card: #fff;
+  --popover: #fff;
+  --primary: #0066cc;
+  --primary-strong: #0052a3;
+  --secondary: #eef2f7;
+  --muted: #f1f5f9;
+  --muted-foreground: #526077;
+  --accent: #eaf3fd;
+  --destructive: #c62828;
+  --border: #cbd5e1;
+  --line: #e2e8f0;
+  --ai: #4450b5;
+  --ai-soft: #eef0fc;
+  --good: #0b7355;
+  --good-soft: #e8f6f0;
+  --warn: #94570a;
+  --warn-soft: #fdf4e1;
+  --bad-soft: #fdecec;
+  /* 塗り：棒グラフや進み具合。文字色（--good など）より明るくする */
+  --good-fill: #1d9a73;
+  --good-border: #a5d8c6;
+  --warn-fill: #d9962b;
+  --warn-border: #ddb066;
+  --track: #e9eef4;
+  /* 選ばれている絞り込みや分類 */
+  --selected: #cfe3fb;
+  --selected-foreground: #003e7e;
+  /* 右側の補助パネル（AI・承認） */
+  --assist: #f6f9ff;
+  --assist-head: #e3ecfb;
+  --assist-border: #b4c8e8;
+  --assist-line: #d5e0f0;
+  --radius: 8px;
+  color-scheme: light;
+}
+
+/* 高密度（既定） */
+:root {
+  /* 文字 */
+  --text-caption: 11px; /* バッジ、件数 */
+  --text-note: 11.5px; /* 補足、ラベル */
+  --text-body: 12px; /* 説明文 */
+  --text-data: 12.5px; /* 表と入力欄の値、ボタン */
+  --text-heading: 13px; /* カードの見出し。body の既定 */
+  --text-title: 15px; /* 画面の題名 */
+  --text-kpi: 18px;
+  --text-kpi-lead: 21px; /* 最も見てほしい指標 */
+
+  /* 高さ */
+  --header-height: 44px;
+  --section-head-height: 34px;
+  --control-height: 30px; /* ボタン、入力欄 */
+  --row-height: 40px; /* 表の行 */
+  --table-head-height: 30px;
+
+  /* 余白 */
+  --space-page: 12px; /* 画面の左右と下 */
+  --space-gap: 10px; /* カードどうしの間 */
+  --space-card-x: 14px; /* カードの内側の左右 */
+  --space-section-y: 8px; /* カード内の1区画の上下 */
+  --space-kpi-y: 7px;
+  --space-message: 12px; /* チャットの発言の間 */
+  --message-line-height: 1.65;
+
+  /* 角丸 */
+  --radius-card: 7px;
+  --radius-control: 5px;
+}
+
+/* ゆったり */
+:root[data-density="relaxed"] {
+  --text-caption: 12px;
+  --text-note: 12.5px;
+  --text-body: 13.5px;
+  --text-data: 14px;
+  --text-heading: 14px;
+  --text-title: 18px;
+  --text-kpi: 22px;
+  --text-kpi-lead: 26px;
+
+  --header-height: 52px;
+  --section-head-height: 46px;
+  --control-height: 36px;
+  --row-height: 54px;
+  --table-head-height: 38px;
+
+  --space-page: 20px;
+  --space-gap: 16px;
+  --space-card-x: 20px;
+  --space-section-y: 13px;
+  --space-kpi-y: 13px;
+  --space-message: 18px;
+  --message-line-height: 1.75;
+
+  --radius-card: 10px;
+  --radius-control: 8px;
+}
+
+/* スマホは密度にかかわらず、左右の余白を詰めて幅を確保する */
+@media (max-width: 740px) {
+  :root,
+  :root[data-density="relaxed"] {
+    --space-page: 10px;
+    --space-card-x: 12px;
+  }
+}

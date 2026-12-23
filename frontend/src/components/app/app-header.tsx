@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Compass, Ellipsis, LayoutDashboard, List, Plus, RotateCcw, Rows2, Rows4, SquareTerminal } from "lucide-react";
@@ -14,6 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FailureNotice } from "@/components/patterns/failure-notice";
+import { GuardedLink } from "@/components/patterns/guarded-link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -21,7 +22,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { api, ApiError, withMinDuration } from "@/lib/api";
+import { useMutation } from "@/hooks/use-mutation";
+import { api } from "@/lib/api";
 import { apiLog } from "@/lib/api-log";
 import {
   densityStore,
@@ -64,12 +66,10 @@ export function AppHeader() {
 
   return (
     <header className="flex-none border-t-[3px] border-b border-t-primary border-b-[#cbd5e1] bg-white">
-      <div className="mx-auto flex h-(--h-nav) max-w-[1440px] items-stretch gap-1 px-(--gut)">
-        <Link
+      <div className="mx-auto flex h-(--header-height) max-w-[1440px] items-stretch gap-1 px-(--space-page)">
+        <GuardedLink
           href="/dashboard"
-          prefetch={false}
           aria-label="EstimateFlow ダッシュボードへ"
-          onNavigate={(e) => guardLink(e, () => router.push("/dashboard"))}
           className="mr-1 flex items-center gap-2 lg:mr-5"
         >
           <svg viewBox="0 0 20 20" className="size-6 flex-none" aria-hidden="true">
@@ -87,21 +87,19 @@ export function AppHeader() {
           <span className="hidden rounded border border-input px-1 text-[10px] leading-4 text-muted-foreground xl:inline">
             DEMO
           </span>
-        </Link>
+        </GuardedLink>
 
         <nav aria-label="メイン" className="flex items-stretch gap-1 sm:gap-2">
           {NAV.map(({ href, label, icon: Icon }) => (
-            <Link
+            <GuardedLink
               key={href}
               href={href}
-              prefetch={false}
               aria-current={pathname === href ? "page" : undefined}
-              onNavigate={(e) => guardLink(e, () => router.push(href))}
               className="relative flex items-center gap-1.5 px-1.5 text-xs whitespace-nowrap text-slate-700 transition-colors hover:bg-accent hover:text-primary-strong focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-primary-strong aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:bg-primary sm:px-3 sm:text-[13px]"
             >
               <Icon className="hidden size-4 sm:block" />
               {label}
-            </Link>
+            </GuardedLink>
           ))}
           <button
             type="button"
@@ -187,13 +185,6 @@ export function AppHeader() {
   );
 }
 
-/** 未保存の変更があるときだけ、リンクの移動を止めて確認を挟む。 */
-function guardLink(e: { preventDefault: () => void }, move: () => void) {
-  if (!dirtyStore.get()) return;
-  e.preventDefault();
-  guardedMove(move);
-}
-
 function DensitySwitch() {
   const density = densityStore.use();
   return (
@@ -233,33 +224,27 @@ function DensitySwitch() {
 }
 
 function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const [busy, setBusy] = useState(false);
+  const { run, busy, failure, dismiss } = useMutation();
   const dirty = dirtyStore.use();
   const pathname = usePathname();
   const router = useRouter();
 
   async function reset() {
-    setBusy(true);
-    try {
-      const r = await withMinDuration(api.reset(), 400);
-      dirtyStore.set(false);
-      onOpenChange(false);
-      const id = /^\/estimates\/([^/]+)/.exec(pathname)?.[1];
-      if (id && !r.ids.includes(decodeURIComponent(id))) {
-        // 新しく作った見積は初期化で消える。同じ画面で読み直すと404になるため、一覧へ移る。
-        router.replace("/estimates");
-        toast.success(`${r.restored}案件を初期状態に戻しました`, {
-          description: "表示していた見積は初期化で消えたため、一覧へ移動しました",
-        });
-        return;
-      }
-      resetStore.set((n) => n + 1);
-      toast.success(`${r.restored}案件を初期状態に戻しました`);
-    } catch (e) {
-      toast.error((e as ApiError).message);
-    } finally {
-      setBusy(false);
+    const r = await run(api.reset);
+    if (!r) return;
+    dirtyStore.set(false);
+    onOpenChange(false);
+    const id = /^\/estimates\/([^/]+)/.exec(pathname)?.[1];
+    if (id && !r.ids.includes(decodeURIComponent(id))) {
+      // 新しく作った見積は初期化で消える。同じ画面で読み直すと404になるため、一覧へ移る。
+      router.replace("/estimates");
+      toast.success(`${r.restored}案件を初期状態に戻しました`, {
+        description: "表示していた見積は初期化で消えたため、一覧へ移動しました",
+      });
+      return;
     }
+    resetStore.set((n) => n + 1);
+    toast.success(`${r.restored}案件を初期状態に戻しました`);
   }
 
   return (
@@ -272,6 +257,7 @@ function ResetDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: 
             {dirty && "編集中の未保存の変更も失われます。"}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {failure && <FailureNotice failure={failure} onDismiss={dismiss} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>キャンセル</AlertDialogCancel>
           <Button variant="destructive" loading={busy} onClick={reset}>

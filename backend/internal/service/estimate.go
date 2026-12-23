@@ -3,6 +3,7 @@ package service
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,13 +121,9 @@ type SaveInput struct {
 }
 
 // Save は検証と再計算をしてから保存する。
-// 版の確認から書き込みまでを Update の1ロックで行い、同時に保存されても片方を黙って失わない。
 func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 	in.Title = strings.TrimSpace(in.Title)
-	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
-		if err := editable(e, in.Version); err != nil {
-			return err
-		}
+	return s.mutate(id, in.Version, domain.EditableStatuses, func(e *domain.Estimate) error {
 		errs := domain.ValidateHeader(in.Title, in.IssueDate, in.ValidUntil)
 		cust, who, refErrs := s.resolveRefs(in.CustomerID, in.AssigneeID)
 		errs = append(errs, refErrs...)
@@ -143,16 +140,32 @@ func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 		e.AssigneeID, e.AssigneeName = who.ID, who.Name
 		e.Lines = lines
 		e.Recalc()
-		s.touch(e)
+		return nil
+	})
+}
+
+// mutate は保存済みの見積を変える唯一の入口。版と状態を確かめ、fn で変更し、版と更新日時を進める。
+//
+// 確認から書き込みまでを repo.Update の1回で行うので、確認した直後に別の人が書き換えることはない。
+// 版の確認を先にするのは、「この状態ではできない」よりも「ほかの人が先に操作した」のほうが、
+// 古い画面を見ている人に次の行動（読み込み直す）を伝えられるため。
+// version を送り忘れた呼び出しは 0 になり、必ず競合になる。
+func (s *Service) mutate(id string, version int, allowed []domain.Status, fn func(*domain.Estimate) error) (domain.Estimate, error) {
+	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
+		if e.Version != version {
+			return ErrVersionConflict
+		}
+		if !slices.Contains(allowed, e.Status) {
+			return ErrInvalidState
+		}
+		if err := fn(e); err != nil {
+			return err
+		}
+		e.Version++
+		e.UpdatedAt = s.now()
 		return nil
 	})
 	return e, mapErr(err)
-}
-
-// touch は版と更新日時を進める。金額は変えないので、明細を変えた側が先に Recalc する。
-func (s *Service) touch(e *domain.Estimate) {
-	e.Version++
-	e.UpdatedAt = s.now()
 }
 
 func (s *Service) resolveRefs(customerID, assigneeID string) (domain.Customer, domain.Assignee, []domain.FieldError) {
@@ -194,16 +207,7 @@ func (s *Service) resolveLines(e domain.Estimate, in []LineInput) []domain.Line 
 	return out
 }
 
-func editable(e *domain.Estimate, version int) error {
-	if e.Status.Locked() {
-		return ErrInvalidState
-	}
-	if e.Version != version {
-		return ErrVersionConflict
-	}
-	return nil
-}
-
+// mapErr は保管先のエラーを、handler が知っている service のエラーへ置き換える。
 func mapErr(err error) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound

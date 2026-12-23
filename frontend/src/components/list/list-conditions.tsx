@@ -1,10 +1,11 @@
 "use client";
 
+import { SelectField } from "@/components/form/select-field";
+import { ToggleChip } from "@/components/patterns/toggle-chip";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { parseNumber } from "@/lib/format";
 import { DEFAULT_SORT, SORTS, updateFilter, type ListFilter } from "@/lib/list-filter";
-import { useMasters } from "@/lib/masters";
+import { assigneeOptions, useMasters } from "@/hooks/use-masters";
 
 const MAN = 10_000;
 const PRESETS = [
@@ -28,22 +29,16 @@ export function ListConditions({ filter: f }: { filter: ListFilter }) {
       id="list-detail"
       role="group"
       aria-label="詳細条件"
-      className="page flex animate-in flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-dashed px-(--gut) py-2.5 text-(length:--t-m) duration-150 fade-in"
+      className="page flex animate-in flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-dashed px-(--space-page) py-2.5 text-(length:--text-data) duration-150 fade-in"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">見積金額</span>
         {PRESETS.map((p) => {
           const on = f.minAmount === p.min && f.maxAmount === p.max;
           return (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={on}
-              onClick={() => (on ? setAmount(null, null) : setAmount(p.min, p.max))}
-              className="rounded-full border border-input bg-card px-2.5 py-0.5 whitespace-nowrap transition hover:border-primary aria-pressed:border-primary aria-pressed:bg-[#cfe3fb] aria-pressed:font-semibold aria-pressed:text-[#003e7e]"
-            >
+            <ToggleChip key={p.label} on={on} onClick={() => (on ? setAmount(null, null) : setAmount(p.min, p.max))}>
               {p.label}
-            </button>
+            </ToggleChip>
           );
         })}
         <span className="flex items-center gap-1.5">
@@ -65,34 +60,23 @@ export function ListConditions({ filter: f }: { filter: ListFilter }) {
       </div>
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground">担当者</span>
-        <Select value={f.assignee || ANYONE} onValueChange={(v) => updateFilter({ assignee: v === ANYONE ? "" : v })}>
-          <SelectTrigger asUnstyled className="field w-32 justify-between" aria-label="担当者で絞り込み">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value={ANYONE}>全員</SelectItem>
-            {masters?.assignees.map((a) => (
-              <SelectItem key={a.id} value={a.id}>
-                {a.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SelectField
+          value={f.assignee || ANYONE}
+          onChange={(v) => updateFilter({ assignee: v === ANYONE ? "" : v })}
+          options={[{ value: ANYONE, label: "全員" }, ...assigneeOptions(masters?.assignees ?? [])]}
+          aria-label="担当者で絞り込み"
+          className="w-32"
+        />
       </div>
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground">並び替え</span>
-        <Select value={f.sort} onValueChange={(sort) => updateFilter({ sort })}>
-          <SelectTrigger asUnstyled className="field w-44 justify-between" aria-label="並び替え">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {SORTS.map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SelectField
+          value={f.sort}
+          onChange={(sort) => updateFilter({ sort })}
+          options={SORTS}
+          aria-label="並び替え"
+          className="w-44"
+        />
       </div>
       <Button
         variant="outline"

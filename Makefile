@@ -28,12 +28,13 @@ fmt: ## コードを整形する
 	cd backend && gofmt -s -w .
 	$(FRONT) format
 
-test: ## 整形の確認、go vet、Goのテスト、型チェック、lint
+test: ## 整形の確認、go vet、Goと画面の単体テスト、型チェック、lint
 	@cd backend && files=$$(gofmt -s -l .) && if [ -n "$$files" ]; then echo "gofmt が必要: $$files"; exit 1; fi
 	cd backend && go vet ./... && go test -race ./...
 	$(FRONT) format:check
 	$(FRONT) typecheck
 	$(FRONT) lint
+	$(FRONT) test
 
 e2e: ## 実ブラウザでの操作確認（サーバーは自動で起動・終了する）
 	$(FRONT) e2e

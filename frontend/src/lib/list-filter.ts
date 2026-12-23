@@ -5,15 +5,15 @@ import type { Status } from "@/lib/types";
 export const PER_PAGE = [10, 20, 50];
 export const DEFAULT_SORT = "-updatedAt";
 export const SORTS = [
-  ["-updatedAt", "更新日が新しい順"],
-  ["updatedAt", "更新日が古い順"],
-  ["-subtotal", "見積金額が高い順"],
-  ["subtotal", "見積金額が低い順"],
-  ["-margin", "粗利率が高い順"],
-  ["margin", "粗利率が低い順"],
-  ["-id", "見積番号が新しい順"],
-  ["id", "見積番号が古い順"],
-] as const;
+  { value: "-updatedAt", label: "更新日が新しい順" },
+  { value: "updatedAt", label: "更新日が古い順" },
+  { value: "-subtotal", label: "見積金額が高い順" },
+  { value: "subtotal", label: "見積金額が低い順" },
+  { value: "-margin", label: "粗利率が高い順" },
+  { value: "margin", label: "粗利率が低い順" },
+  { value: "-id", label: "見積番号が新しい順" },
+  { value: "id", label: "見積番号が古い順" },
+];
 
 export interface ListFilter {
   q: string;
@@ -62,7 +62,7 @@ export function parseQuery(search: string): ListFilter {
     assignee: p.get("assignee") ?? "",
     minAmount: int("minAmount"),
     maxAmount: int("maxAmount"),
-    sort: SORTS.find(([v]) => v === p.get("sort"))?.[0] ?? DEFAULT_SORT,
+    sort: SORTS.find((s) => s.value === p.get("sort"))?.value ?? DEFAULT_SORT,
     page: int("page") || 1,
     perPage: perPage && PER_PAGE.includes(perPage) ? perPage : DEFAULT_FILTER.perPage,
   };

@@ -1,0 +1,406 @@
+/*
+ * 見積明細の表（components/estimate/lines-table.tsx）だけのスタイル。
+ * 列幅などの寸法はこの表の中でしか意味がないため、:root ではなく .grid-lines に置く。
+ * --row-height と --table-head-height は、入力欄が並ぶこの表に合わせて全体の値を上書きしている。
+ */
+.grid-lines {
+  --row-height: 36px;
+  --table-head-height: 27px;
+  --category-row-height: 29px;
+  --cell-height: 25px;
+  --name-input-height: 17px;
+  --spec-input-height: 15px;
+  --row-action-width: 19px;
+  --col-no: 32px;
+  --col-quantity: 60px;
+  --col-unit: 52px;
+  --col-cost: 80px;
+  --col-price: 84px;
+  --col-amount: 80px;
+  --col-margin: 48px;
+  --col-evidence: 92px;
+  --col-actions: 68px;
+}
+[data-density="relaxed"] .grid-lines {
+  --row-height: 52px;
+  --table-head-height: 36px;
+  --category-row-height: 42px;
+  --cell-height: 33px;
+  --name-input-height: 21px;
+  --spec-input-height: 18px;
+  --row-action-width: 22px;
+  --col-no: 38px;
+  --col-quantity: 66px;
+  --col-unit: 60px;
+  --col-cost: 88px;
+  --col-price: 92px;
+  --col-amount: 92px;
+  --col-margin: 58px;
+  --col-evidence: 102px;
+  --col-actions: 78px;
+}
+
+/* 明細と右ペインの2列 */
+.estimate-work {
+  --work-columns: minmax(0, 1fr) clamp(330px, 32.5%, 460px);
+}
+@media (max-width: 1439px) {
+  [data-density="relaxed"] .estimate-work {
+    --work-columns: minmax(0, 1fr) 350px;
+  }
+  [data-density="relaxed"] .grid-lines {
+    --col-quantity: 58px;
+    --col-unit: 52px;
+    --col-cost: 80px;
+    --col-price: 84px;
+    --col-amount: 88px;
+    --col-margin: 54px;
+  }
+}
+
+.grid-lines {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-data);
+}
+.grid-lines th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--table-head-height);
+  padding: 0 6px;
+  background: var(--secondary);
+  border-bottom: 2px solid var(--border);
+  color: #43526a;
+  font-size: var(--text-note);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.grid-lines .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.grid-lines .ctr {
+  text-align: center;
+}
+.grid-lines td {
+  height: var(--row-height);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.grid-lines td.edit {
+  padding: 0 3px;
+}
+.grid-lines td.no {
+  padding-left: 12px;
+  color: #6b7a8f;
+  font-size: var(--text-note);
+}
+.grid-lines tr.ln:hover td {
+  background: #fafcfe;
+}
+.grid-lines tr.ln[data-selected] td {
+  background: var(--accent);
+}
+.grid-lines tr.ln[data-selected] td:first-child {
+  box-shadow: inset 2px 0 var(--primary);
+}
+.grid-lines tr.ln[data-below-cost] td {
+  background: #fff6f6;
+}
+.grid-lines tr.ln[data-below-cost] td:first-child {
+  box-shadow: inset 3px 0 var(--destructive);
+}
+.grid-lines tr.cat td {
+  height: var(--category-row-height);
+  background: var(--muted);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.grid-lines tbody:first-of-type tr.cat td {
+  border-top: 0;
+}
+.grid-lines tr.cat td:first-child {
+  padding-left: 12px;
+  box-shadow: inset 3px 0 var(--primary);
+  white-space: nowrap;
+}
+
+/* 編集できるセルは枠付き、自動計算は枠なし */
+.cell {
+  display: block;
+  width: 100%;
+  height: var(--cell-height);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.07);
+  text-align: right;
+  outline: 0;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+.cell:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.cell:focus,
+.cell:focus-visible,
+.cell[data-state="open"] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgb(0 102 204 / 0.2);
+  outline: 0;
+}
+.cell[aria-invalid="true"] {
+  border-color: var(--destructive);
+  background: #fff5f5;
+}
+.cell[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgb(198 40 40 / 0.2);
+}
+.cell:disabled {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+  color: inherit;
+}
+.cell-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: var(--name-input-height);
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  text-overflow: ellipsis;
+  line-height: 1;
+  outline: 0;
+}
+.cell-text.sub {
+  height: var(--spec-input-height);
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+}
+tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
+  border-bottom: 1px dotted #94a3b8;
+  border-radius: 0;
+}
+.cell-text:focus,
+.cell-text:focus-visible {
+  border-color: var(--primary);
+  background: #fff;
+  box-shadow: 0 0 0 2px rgb(0 102 204 / 0.2);
+  outline: 0;
+}
+.cell-text[aria-invalid="true"] {
+  border-color: var(--destructive);
+  background: #fff5f5;
+  border-radius: 3px;
+}
+.cell-unit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 0 3px 0 5px;
+  text-align: left;
+  white-space: nowrap;
+}
+.cell-unit svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: #64748b;
+}
+.cell-unit:disabled svg {
+  display: none;
+}
+
+.row-op {
+  display: inline-grid;
+  place-items: center;
+  width: var(--row-action-width);
+  height: 24px;
+  border-radius: 4px;
+  background: var(--secondary);
+  color: #475569;
+  transition:
+    background-color 0.12s,
+    color 0.12s,
+    transform 0.12s;
+}
+.row-op + .row-op {
+  margin-left: 2px;
+}
+.row-op svg {
+  width: 12px;
+  height: 12px;
+}
+.row-op:hover:not(:disabled) {
+  background: var(--primary);
+  color: #fff;
+}
+.row-op.del:hover:not(:disabled) {
+  background: var(--destructive);
+}
+.row-op:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.row-op:disabled {
+  background: none;
+  color: #c3cdd9;
+}
+
+/* AIが変更した行：行全体が薄く光り、変わったセルは枠も光る。1と2は連続実行時に再生し直すための同一アニメ */
+@keyframes row-flash-1 {
+  0%,
+  45% {
+    background: #dde3fb;
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes row-flash-2 {
+  0%,
+  45% {
+    background: #dde3fb;
+  }
+  100% {
+    background: transparent;
+  }
+}
+@keyframes cell-flash {
+  0%,
+  55% {
+    border-color: var(--ai);
+    box-shadow: 0 0 0 3px rgb(68 80 181 / 0.28);
+    color: var(--ai);
+    font-weight: 700;
+  }
+}
+.grid-lines tr.ln[data-flash="1"] td {
+  animation: row-flash-1 2.8s ease-out;
+}
+.grid-lines tr.ln[data-flash="2"] td {
+  animation: row-flash-2 2.8s ease-out;
+}
+.grid-lines tr.ln[data-flash] .cell[data-cell$=":unitPrice"] {
+  animation: cell-flash 2.8s ease-out;
+}
+
+/* スマホ：表をやめ、1行を1枚のカードにする */
+@media (max-width: 740px) {
+  .grid-lines,
+  .grid-lines tbody {
+    display: block;
+  }
+  .grid-lines thead,
+  .grid-lines colgroup {
+    display: none;
+  }
+  .grid-lines tr.cat {
+    display: flex;
+    align-items: center;
+    background: var(--muted);
+    border-block: 1px solid var(--border);
+  }
+  .grid-lines tr.cat td {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    border: 0;
+    background: none;
+  }
+  .grid-lines tr.cat td:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .grid-lines tr.cat td.cat-margin,
+  .grid-lines tr.cat td.cat-rest {
+    display: none;
+  }
+  .grid-lines tr.ln {
+    display: grid;
+    grid-template-columns: 1fr 0.9fr 1.25fr 1.25fr;
+    gap: 6px;
+    padding: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .grid-lines tr.ln[data-below-cost] {
+    background: #fff6f6;
+    box-shadow: inset 3px 0 var(--destructive);
+  }
+  .grid-lines tr.ln[data-selected] {
+    background: var(--accent);
+  }
+  .grid-lines tr.ln td {
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    box-shadow: none !important;
+  }
+  .grid-lines tr.ln td.no {
+    display: none;
+  }
+  .grid-lines tr.ln td.ns {
+    grid-column: 1 / 4;
+  }
+  .grid-lines tr.ln td.ops {
+    grid-column: 4;
+    grid-row: 1;
+    text-align: right;
+  }
+  .grid-lines tr.ln td.badge {
+    grid-column: 1 / 3;
+    text-align: left;
+    align-self: center;
+  }
+  .grid-lines tr.ln td.margin,
+  .grid-lines tr.ln td.amt {
+    align-self: center;
+  }
+  .grid-lines tr.ln td.amt {
+    order: 2;
+  }
+  .grid-lines tr.ln td.margin {
+    order: 1;
+  }
+  .grid-lines tr.ln td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 10.5px;
+    font-weight: 400;
+    text-align: left;
+  }
+  .grid-lines tr.ln td.amt::before,
+  .grid-lines tr.ln td.margin::before {
+    text-align: right;
+  }
+  .cell {
+    height: 34px;
+  }
+  .cell-text {
+    height: 24px;
+  }
+  .cell-text.sub {
+    height: 20px;
+  }
+  .row-op {
+    width: 26px;
+    height: 30px;
+  }
+  .grid-lines .bd {
+    height: 26px;
+  }
+}

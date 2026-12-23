@@ -14,7 +14,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { EvidencePane } from "@/components/estimate/evidence-pane";
-import { SideTabs, type SideTab } from "@/components/estimate/side-tabs";
+import { SidePanel, type SideTab } from "@/components/estimate/side-panel";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import { pct, yen } from "@/lib/format";
@@ -91,136 +91,125 @@ export function AIPanel({
   }
 
   return (
-    <aside
-      id="side-panel"
-      aria-label="AI見積アシスタント"
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-(--r-card) border border-[#b4c8e8] bg-[#f6f9ff] shadow-card max-lg:h-[600px]"
-    >
-      <div className="flex h-[calc(var(--h-bar)+4px)] flex-none items-center gap-2 border-b border-[#b4c8e8] bg-[#e3ecfb] px-3.5 font-semibold whitespace-nowrap">
-        <span className="grid size-[22px] place-items-center rounded-md bg-ai text-white">
-          <Sparkles className="size-3.5" />
-        </span>
-        AIアシスタント
-        <span
-          className={cn(
-            "ml-auto flex items-center gap-1.5 text-(length:--t-s) font-normal",
-            busy ? "text-ai" : "text-good",
-          )}
-        >
+    <SidePanel
+      label="AI見積アシスタント"
+      title="AIアシスタント"
+      icon={Sparkles}
+      iconClass="bg-ai"
+      status={
+        <span className={cn("flex items-center gap-1.5", busy ? "text-ai" : "text-good")}>
           <span className={cn("size-[7px] rounded-full bg-current", busy && "animate-pulse")} />
           {busy ? "処理中" : "待機中"}
         </span>
-      </div>
-
-      <SideTabs
-        tab={tab}
-        onTab={onTab}
-        main={{ label: "AIチャット", icon: MessageSquareText }}
-        evidenceCount={estimate.similarCases.length}
-      >
-        <TabsContent value="main" className="flex min-h-0 flex-col">
-          <div data-tour="extract" className="flex-none border-b border-[#dae4f3] px-3.5 py-2.5">
-            {pdfLines > 0 ? (
-              <div className="flex items-center gap-2 rounded-md border border-[#a5d8c6] bg-good-soft px-2.5 py-1.5 text-(length:--t-s)">
-                <CircleCheck className="size-4 flex-none text-good" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold" title={estimate.specDocument}>
-                    {estimate.specDocument}
-                  </span>
-                  <span className="text-good">読み込み済み・{pdfLines}行を明細に追加</span>
+      }
+      className="max-lg:h-[600px]"
+      tab={tab}
+      onTab={onTab}
+      main={{ label: "AIチャット", icon: MessageSquareText }}
+      evidenceCount={estimate.similarCases.length}
+    >
+      <TabsContent value="main" className="flex min-h-0 flex-col">
+        <div data-tour="extract" className="flex-none border-b border-assist-line px-3.5 py-2.5">
+          {pdfLines > 0 ? (
+            <div className="flex items-center gap-2 rounded-md border border-good-border bg-good-soft px-2.5 py-1.5 text-(length:--text-note)">
+              <CircleCheck className="size-4 flex-none text-good" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold" title={estimate.specDocument}>
+                  {estimate.specDocument}
                 </span>
+                <span className="text-good">読み込み済み・{pdfLines}行を明細に追加</span>
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => onRequest(READ_PDF)}
+              className="group flex w-full items-center gap-2.5 rounded-lg border border-primary-strong bg-primary px-3 py-2 text-left text-white shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] transition hover:bg-primary-strong active:scale-[0.98] disabled:pointer-events-none disabled:border-input disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
+            >
+              <FileText className="size-5 flex-none" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-(length:--text-data) leading-snug font-bold">{READ_PDF.label}</span>
+                <span className="block truncate text-(length:--text-caption) opacity-90">
+                  PDF資料から明細を作成します（{estimate.specDocument}）
+                </span>
+              </span>
+              <ChevronRight className="size-4 flex-none transition-transform group-hover:translate-x-0.5" />
+            </button>
+          )}
+        </div>
+        <div
+          ref={log}
+          aria-live="polite"
+          data-testid="chat-log"
+          className="flex min-h-0 flex-1 flex-col gap-(--space-message) overflow-y-auto px-3.5 py-3 text-(length:--text-data) leading-(--message-line-height)"
+        >
+          {messages.map((m) =>
+            m.role === "user" ? (
+              <div
+                key={m.id}
+                className="max-w-[88%] flex-none self-end rounded-lg rounded-br-xs bg-[#d9e8fb] px-2.5 py-1.5 wrap-anywhere text-[#0d2f5c]"
+              >
+                {m.text}
               </div>
             ) : (
-              <button
-                type="button"
-                disabled={!!busy}
-                onClick={() => onRequest(READ_PDF)}
-                className="group flex w-full items-center gap-2.5 rounded-lg border border-primary-strong bg-primary px-3 py-2 text-left text-white shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] transition hover:bg-primary-strong active:scale-[0.98] disabled:pointer-events-none disabled:border-input disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
-              >
-                <FileText className="size-5 flex-none" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-(length:--t-m) leading-snug font-bold">{READ_PDF.label}</span>
-                  <span className="block truncate text-(length:--t-xs) opacity-90">
-                    PDF資料から明細を作成します（{estimate.specDocument}）
-                  </span>
-                </span>
-                <ChevronRight className="size-4 flex-none transition-transform group-hover:translate-x-0.5" />
-              </button>
-            )}
-          </div>
-          <div
-            ref={log}
-            aria-live="polite"
-            data-testid="chat-log"
-            className="flex min-h-0 flex-1 flex-col gap-(--gap-m) overflow-y-auto px-3.5 py-3 text-(length:--t-m) leading-(--lh)"
-          >
-            {messages.map((m) =>
-              m.role === "user" ? (
-                <div
-                  key={m.id}
-                  className="max-w-[88%] flex-none self-end rounded-lg rounded-br-xs bg-[#d9e8fb] px-2.5 py-1.5 wrap-anywhere text-[#0d2f5c]"
-                >
-                  {m.text}
-                </div>
-              ) : (
-                <AIMessage key={m.id} message={m} busy={!!busy} onUndo={() => onUndo(m.id)} onEvidence={onEvidence} />
-              ),
-            )}
-            {busy && (
-              <div className="flex flex-none items-center gap-2 text-muted-foreground">
-                <span className="size-3 animate-spin rounded-full border-2 border-[#cdd3f2] border-t-ai" />
-                {busy}
-              </div>
-            )}
-          </div>
-          <div className="flex-none border-t border-[#c9d7ec] bg-[#edf3fd] px-3.5 pt-(--py-sec) pb-3">
-            <div className="grid gap-1.5">
-              {QUICK.map(({ icon: Icon, tour, ...r }) => (
-                <button
-                  key={r.action}
-                  type="button"
-                  data-tour={tour}
-                  disabled={!!busy}
-                  onClick={() => onRequest(r)}
-                  className="group flex h-(--h-btn) items-center gap-2 rounded-(--r-c) border border-input bg-card px-2.5 text-left text-(length:--t-b) font-semibold shadow-btn transition hover:-translate-y-px hover:border-primary hover:bg-accent hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-none disabled:pointer-events-none disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
-                >
-                  <Icon className="size-3.5 text-primary" />
-                  <span className="flex-1 truncate">{r.label}</span>
-                  <ChevronRight className="size-3 text-slate-500 group-hover:text-primary" />
-                </button>
-              ))}
+              <AIMessage key={m.id} message={m} busy={!!busy} onUndo={() => onUndo(m.id)} onEvidence={onEvidence} />
+            ),
+          )}
+          {busy && (
+            <div className="flex flex-none items-center gap-2 text-muted-foreground">
+              <span className="size-3 animate-spin rounded-full border-2 border-[#cdd3f2] border-t-ai" />
+              {busy}
             </div>
-            <form
-              onSubmit={send}
-              className="mt-2 flex rounded-(--r-c) border border-input bg-card shadow-[inset_0_1px_2px_rgb(15_23_42/.08)] focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 hover:border-primary"
-            >
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                // 日本語変換の確定Enterでは送信しない
-                onKeyDown={(e) => e.key === "Enter" && e.nativeEvent.isComposing && e.preventDefault()}
-                disabled={!!busy}
-                aria-label="AIへの指示"
-                placeholder="例：粗利率を35%にして"
-                className="h-(--h-btn) min-w-0 flex-1 bg-transparent px-2.5 text-(length:--t-m) outline-none placeholder:text-[#6b7a8f]"
-              />
+          )}
+        </div>
+        <div className="flex-none border-t border-assist-line bg-[#edf3fd] px-3.5 pt-(--space-section-y) pb-3">
+          <div className="grid gap-1.5">
+            {QUICK.map(({ icon: Icon, tour, ...r }) => (
               <button
-                type="submit"
-                disabled={!!busy || !text.trim()}
-                aria-label="送信"
-                className="m-[3px] grid w-8 place-items-center rounded bg-primary text-white transition hover:bg-primary-strong active:scale-95 disabled:bg-slate-300"
+                key={r.action}
+                type="button"
+                data-tour={tour}
+                disabled={!!busy}
+                onClick={() => onRequest(r)}
+                className="group flex h-(--control-height) items-center gap-2 rounded-(--radius-control) border border-input bg-card px-2.5 text-left text-(length:--text-body) font-semibold shadow-btn transition hover:-translate-y-px hover:border-primary hover:bg-accent hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-none disabled:pointer-events-none disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
               >
-                <SendHorizontal className="size-3.5" />
+                <Icon className="size-3.5 text-primary" />
+                <span className="flex-1 truncate">{r.label}</span>
+                <ChevronRight className="size-3 text-slate-500 group-hover:text-primary" />
               </button>
-            </form>
+            ))}
           </div>
-        </TabsContent>
+          <form
+            onSubmit={send}
+            className="mt-2 flex rounded-(--radius-control) border border-input bg-card shadow-[inset_0_1px_2px_rgb(15_23_42/.08)] focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/20 hover:border-primary"
+          >
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              // 日本語変換の確定Enterでは送信しない
+              onKeyDown={(e) => e.key === "Enter" && e.nativeEvent.isComposing && e.preventDefault()}
+              disabled={!!busy}
+              aria-label="AIへの指示"
+              placeholder="例：粗利率を35%にして"
+              className="h-(--control-height) min-w-0 flex-1 bg-transparent px-2.5 text-(length:--text-data) outline-none placeholder:text-[#6b7a8f]"
+            />
+            <button
+              type="submit"
+              disabled={!!busy || !text.trim()}
+              aria-label="送信"
+              className="m-[3px] grid w-8 place-items-center rounded bg-primary text-white transition hover:bg-primary-strong active:scale-95 disabled:bg-slate-300"
+            >
+              <SendHorizontal className="size-3.5" />
+            </button>
+          </form>
+        </div>
+      </TabsContent>
 
-        <TabsContent value="evidence" className="min-h-0 overflow-y-auto">
-          <EvidencePane estimate={estimate} lines={lines} selected={selected} onConfirm={onConfirm} />
-        </TabsContent>
-      </SideTabs>
-    </aside>
+      <TabsContent value="evidence" className="min-h-0 overflow-y-auto">
+        <EvidencePane estimate={estimate} lines={lines} selected={selected} onConfirm={onConfirm} />
+      </TabsContent>
+    </SidePanel>
   );
 }
 
@@ -242,10 +231,10 @@ function AIMessage({
   const shown = all ? changes : changes.slice(0, VISIBLE);
   const showTotal = m.state && m.before && m.after;
   return (
-    <div className="flex-none rounded-lg rounded-tl-xs border border-[#ccd8ea] bg-card px-2.5 py-2 shadow-card">
+    <div className="flex-none rounded-lg rounded-tl-xs border border-assist-line bg-card px-2.5 py-2 shadow-card">
       <p>{m.text}</p>
       {shown.length > 0 && (
-        <div className="my-1.5 overflow-hidden rounded-md border text-(length:--t-s)">
+        <div className="my-1.5 overflow-hidden rounded-md border text-(length:--text-note)">
           {shown.map((c) => (
             <button
               key={c.lineId}
@@ -306,7 +295,7 @@ function AIMessage({
         </div>
       )}
       {m.notes?.map((n) => (
-        <p key={n} className="text-(length:--t-b) text-warn">
+        <p key={n} className="text-(length:--text-body) text-warn">
           {n}
         </p>
       ))}

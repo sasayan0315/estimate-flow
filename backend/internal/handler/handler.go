@@ -36,14 +36,14 @@ func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler 
 	mux.HandleFunc("GET /api/estimates", h.list)
 	mux.HandleFunc("POST /api/estimates", h.create)
 	mux.HandleFunc("GET /api/estimates/{id}", h.get)
-	mux.HandleFunc("PUT /api/estimates/{id}", h.save)
-	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", h.suggest)
-	mux.HandleFunc("POST /api/estimates/{id}/submit", h.submit)
-	mux.HandleFunc("POST /api/estimates/{id}/withdraw", h.withdraw)
-	mux.HandleFunc("POST /api/estimates/{id}/approval-preview", h.previewRoute)
-	mux.HandleFunc("POST /api/estimates/{id}/approve", h.review((*service.Service).Approve))
-	mux.HandleFunc("POST /api/estimates/{id}/reject", h.review((*service.Service).Reject))
-	mux.HandleFunc("POST /api/estimates/{id}/mark-sent", h.review((*service.Service).MarkSent))
+	mux.HandleFunc("PUT /api/estimates/{id}", onEstimate(svc.Save))
+	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", onEstimate(svc.Suggest))
+	mux.HandleFunc("POST /api/estimates/{id}/submit", onEstimate(svc.Submit))
+	mux.HandleFunc("POST /api/estimates/{id}/withdraw", onEstimate(svc.Withdraw))
+	mux.HandleFunc("POST /api/estimates/{id}/approval-preview", onEstimate(svc.PreviewRoute))
+	mux.HandleFunc("POST /api/estimates/{id}/approve", onEstimate(svc.Approve))
+	mux.HandleFunc("POST /api/estimates/{id}/reject", onEstimate(svc.Reject))
+	mux.HandleFunc("POST /api/estimates/{id}/mark-sent", onEstimate(svc.MarkSent))
 	mux.HandleFunc("POST /api/demo/reset", h.reset)
 	return timing(log, cors(origins, recoverer(log, jsonFallback(mux))))
 }
@@ -117,44 +117,12 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusCreated, res, err)
 }
 
-func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
-	if in, ok := decode[service.SaveInput](w, r); ok {
-		res, err := h.svc.Save(r.PathValue("id"), in)
-		respond(w, http.StatusOK, res, err)
-	}
-}
-
-func (h *Handler) suggest(w http.ResponseWriter, r *http.Request) {
-	if in, ok := decode[service.AIInput](w, r); ok {
-		res, err := h.svc.Suggest(r.PathValue("id"), in)
-		respond(w, http.StatusOK, res, err)
-	}
-}
-
-func (h *Handler) submit(w http.ResponseWriter, r *http.Request) {
-	if in, ok := decode[service.SubmitInput](w, r); ok {
-		res, err := h.svc.Submit(r.PathValue("id"), in)
-		respond(w, http.StatusOK, res, err)
-	}
-}
-
-func (h *Handler) withdraw(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Withdraw(r.PathValue("id"))
-	respond(w, http.StatusOK, res, err)
-}
-
-func (h *Handler) previewRoute(w http.ResponseWriter, r *http.Request) {
-	if in, ok := decode[service.PreviewInput](w, r); ok {
-		res, err := h.svc.PreviewRoute(r.PathValue("id"), in)
-		respond(w, http.StatusOK, res, err)
-	}
-}
-
-// review は承認・差戻し・顧客提出に共通の入出力。違いは呼び出す操作だけ。
-func (h *Handler) review(op func(*service.Service, string, service.ReviewInput) (domain.Estimate, error)) http.HandlerFunc {
+// onEstimate は、本文を受け取って見積1件に操作を行うAPIに共通の入出力。
+// JSONを読み、パスの id を添えて service を呼び、結果を返す。違いは op だけなので、操作ごとの関数は書かない。
+func onEstimate[In, Out any](op func(id string, in In) (Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if in, ok := decode[service.ReviewInput](w, r); ok {
-			res, err := op(h.svc, r.PathValue("id"), in)
+		if in, ok := decode[In](w, r); ok {
+			res, err := op(r.PathValue("id"), in)
 			respond(w, http.StatusOK, res, err)
 		}
 	}

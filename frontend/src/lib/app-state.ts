@@ -37,7 +37,7 @@ export const editorStore = createStore<EditorHandle | null>(null);
 export const dirtyStore = createStore(false);
 export const newEstimateStore = createStore(false);
 export const logOpenStore = createStore(false);
-/** デモ初期化のたびに増やし、画面を読み込み直す。 */
+/** デモ初期化のたびに増やす。useApiQuery と見積の編集画面が、これを見て読み込み直す。 */
 export const resetStore = createStore(0);
 /** ガイドと案内で使う代表案件 */
 export const SAMPLE_ID = "EST-2026-0418";

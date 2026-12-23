@@ -1,6 +1,6 @@
 import type { ChatMessage } from "@/components/estimate/ai-panel";
 import { MARGIN_TARGET } from "@/lib/estimate";
-import { pct } from "@/lib/format";
+import { pct, pt } from "@/lib/format";
 import type { AIChange, Estimate } from "@/lib/types";
 
 /** 見積を開いたときの最初のメッセージ。いまの状態と、次に見るべき行を伝える。 */
@@ -19,7 +19,7 @@ export function greeting(e: Estimate): ChatMessage {
     : `この見積には、手入力の明細が${e.lines.length}行あります。PDF資料を読み込むと、足りない品目を追加できます。`;
   const gap =
     margin !== null && margin < MARGIN_TARGET
-      ? `粗利率は${pct(margin)}で、目標の${MARGIN_TARGET * 100}%まであと${((MARGIN_TARGET - margin) * 100).toFixed(1)}ptです。`
+      ? `粗利率は${pct(margin)}で、目標の${MARGIN_TARGET * 100}%まであと${pt(MARGIN_TARGET - margin)}です。`
       : "";
   return {
     id: 0,

@@ -1,0 +1,43 @@
+/* ---- 印刷：見積書だけを出す ---- */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body {
+    background: #fff;
+    overflow: visible !important;
+  }
+  body > *:not(:has(.sheet)) {
+    display: none !important;
+  }
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-close"],
+  .no-print {
+    display: none !important;
+  }
+  [data-slot="dialog-content"]:has(.sheet) {
+    position: static !important;
+    display: block !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    --tw-translate-x: 0 !important;
+    --tw-translate-y: 0 !important;
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .sheet {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .sheet-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}

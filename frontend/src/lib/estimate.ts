@@ -13,6 +13,8 @@ export const MARGIN_TARGET = 0.3;
 export const MARGIN_THRESHOLD = 0.25;
 const MAX_QUANTITY = 999_999;
 const MAX_PRICE = 99_999_999;
+/** 1行の金額の上限。これを超えると合計が Number で正確に表せず、サーバーの税込金額とずれる。 */
+const MAX_LINE_AMOUNT = 999_999_999_999;
 const MAX_TEXT = 120;
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -34,7 +36,10 @@ export const STATUSES = Object.keys(STATUS_LABEL) as Status[];
 
 export const isLocked = (s: Status) => s !== "draft" && s !== "ai_draft";
 
-export const amountOf = (l: Line) => Math.round((l.quantity ?? 0) * (l.unitPrice ?? 0));
+type Priced = Pick<Line, "quantity" | "unitPrice" | "unitCost">;
+/** 数量×単価。数量は小数を取りうるので、行ごとに1円未満を四捨五入する（Go の lineAmount と同じ）。 */
+const lineAmount = (l: Priced, unit: "unitPrice" | "unitCost") => Math.round((l.quantity ?? 0) * (l[unit] ?? 0));
+export const amountOf = (l: Line) => lineAmount(l, "unitPrice");
 /** 粗利率。原価が未入力なら null（0円とみなすと100%に見えてしまうため）。 */
 export const marginOf = (l: Line) =>
   l.unitPrice !== null && l.unitPrice > 0 && l.unitCost !== null ? (l.unitPrice - l.unitCost) / l.unitPrice : null;
@@ -49,18 +54,26 @@ const roundPrice = (v: number) => (v >= 1000 ? Math.round(v / 10) * 10 : Math.ro
 export const pastAverageOf = (l: Line) =>
   l.pastPrices.length ? roundPrice(l.pastPrices.reduce((a, b) => a + b, 0) / l.pastPrices.length) : null;
 
-/** 合計。消費税は10%で1円未満切り捨て。 */
-export function sum(lines: Line[]): Totals {
+/**
+ * 合計。消費税は10%で1円未満切り捨て。
+ * Go の domain.Sum と必ず同じ金額になるよう、両方のテストが同じ例（testdata/totals.json）を読む。
+ */
+export function sum(lines: Priced[]): Totals {
   let subtotal = 0;
   let cost = 0;
   for (const l of lines) {
-    subtotal += amountOf(l);
-    cost += Math.round((l.quantity ?? 0) * (l.unitCost ?? 0));
+    subtotal += lineAmount(l, "unitPrice");
+    cost += lineAmount(l, "unitCost");
   }
   const profit = subtotal - cost;
-  const tax = subtotal > 0 ? Math.floor(subtotal / 10) : 0;
+  // 0.1 を掛けると誤差が出る。Go の整数除算と同じく、余りを引いてから割る。
+  const tax = subtotal > 0 ? (subtotal - (subtotal % 10)) / 10 : 0;
   return { subtotal, cost, profit, margin: subtotal > 0 ? profit / subtotal : null, tax, total: subtotal + tax };
 }
+
+/** 粗利率の評価。色の出し分けは、しきい値を画面ごとに書かずにこれを使う。 */
+export const marginTone = (margin: number | null): "neutral" | "good" | "warn" | "bad" =>
+  margin === null ? "neutral" : margin >= MARGIN_TARGET ? "good" : margin < MARGIN_THRESHOLD ? "bad" : "warn";
 
 /** 例外承認が必要な理由。粗利率は25.0%と表示されて矛盾しないよう切り捨てる。 */
 export function approvalViolations(lines: Line[]): Violation[] {
@@ -107,6 +120,8 @@ export function validateLine(l: Line): FieldError[] {
   if ([...l.spec.trim()].length > MAX_TEXT) add("spec", "too_long", `詳細は${MAX_TEXT}文字以内で入力してください`);
   if (l.quantity === null || l.quantity <= 0) add("quantity", "not_positive", "数量は0より大きい値を入力してください");
   else if (l.quantity > MAX_QUANTITY) add("quantity", "too_large", "数量が大きすぎます");
+  else if (Math.max(lineAmount(l, "unitPrice"), lineAmount(l, "unitCost")) > MAX_LINE_AMOUNT)
+    add("quantity", "amount_too_large", "金額が1兆円以上になります。数量か単価を確認してください");
   for (const [field, label] of [
     ["unitCost", "原価単価"],
     ["unitPrice", "売価単価"],

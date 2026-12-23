@@ -13,6 +13,7 @@
     "lint": "eslint --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test": "playwright test -c playwright.unit.config.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

@@ -7,6 +7,7 @@ import { ProductPicker, type LineChoice } from "@/components/estimate/product-pi
 import { CellTip } from "@/components/form/cell-tip";
 import { NumberCell } from "@/components/form/number-cell";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { fieldMessage } from "@/lib/api-client";
 import { amountOf, isBelowCost, isOverPastMax, MARGIN_THRESHOLD, marginOf, pastMaxOf, sum } from "@/lib/estimate";
 import { pct, yen } from "@/lib/format";
 import type { FieldError, Line, Masters } from "@/lib/types";
@@ -86,16 +87,16 @@ export function LinesTable({
       <table className="grid-lines">
         <colgroup>
           {[
-            "--c-no",
+            "--col-no",
             "",
-            "--c-q",
-            "--c-u",
-            "--c-k",
-            "--c-p",
-            "--c-a",
-            "--c-r",
-            "--c-b",
-            ...(locked ? [] : ["--c-o"]),
+            "--col-quantity",
+            "--col-unit",
+            "--col-cost",
+            "--col-price",
+            "--col-amount",
+            "--col-margin",
+            "--col-evidence",
+            ...(locked ? [] : ["--col-actions"]),
           ].map((v, i) => (
             <col key={i} style={v ? { width: `var(${v})` } : undefined} />
           ))}
@@ -136,7 +137,7 @@ export function LinesTable({
                   )}
                 </td>
                 <td colSpan={2} className="num">
-                  <small className="mr-2 text-(length:--t-xs) font-normal text-muted-foreground">小計</small>
+                  <small className="mr-2 text-(length:--text-caption) font-normal text-muted-foreground">小計</small>
                   {yen(t.subtotal)}
                 </td>
                 <td className="num cat-margin">{pct(t.margin)}</td>
@@ -213,7 +214,7 @@ const LineRow = memo(function LineRow({
   tourTarget: boolean;
   actions: LineActions;
 }) {
-  const err = (field: string) => (locked ? undefined : errors?.find((e) => e.field === field)?.message);
+  const err = (field: string) => (locked ? undefined : fieldMessage(errors, field));
   const field = (name: string, label: string) => ({
     "data-cell": `${l.id}:${name}`,
     "aria-label": `${no}行目 ${label}`,
@@ -271,7 +272,7 @@ const LineRow = memo(function LineRow({
             )}
             {over && (
               <span
-                className="inline-flex flex-none items-center gap-0.5 rounded border border-[#ddb066] bg-warn-soft px-1 text-[10px] leading-[14px] font-semibold text-warn"
+                className="inline-flex flex-none items-center gap-0.5 rounded border border-warn-border bg-warn-soft px-1 text-[10px] leading-[14px] font-semibold text-warn"
                 title={`過去最高単価 ${yen(pastMaxOf(l)!)}円を超えています。申請には例外承認の理由が必要です`}
               >
                 <TrendingUp className="size-2.5" />

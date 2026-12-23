@@ -2,47 +2,42 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AIPanel, type AIRequest } from "@/components/estimate/ai-panel";
 import { ApprovalPanel, type ReviewAction } from "@/components/estimate/approval-panel";
-import { greeting } from "@/components/estimate/ai-greeting";
-import { AIPanel, type AIRequest, type ChatMessage } from "@/components/estimate/ai-panel";
-import { spotEvidence } from "@/components/estimate/evidence-pane";
-import { ErrorBanner, jumpToField } from "@/components/estimate/error-banner";
 import { EstimateHeader } from "@/components/estimate/estimate-header";
+import { spotEvidence } from "@/components/estimate/evidence-pane";
+import { jumpToField, toSummaryItems } from "@/components/estimate/jump-to-field";
 import { KpiBar } from "@/components/estimate/kpi-bar";
 import { LinesTable, type Flash } from "@/components/estimate/lines-table";
-import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
 import { PdfDialog } from "@/components/estimate/pdf-dialog";
-import type { SideTab } from "@/components/estimate/side-tabs";
+import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
+import type { SideTab } from "@/components/estimate/side-panel";
 import { SubmitDialog } from "@/components/estimate/submit-dialog";
-import { api, ApiError, toPayload, withMinDuration, type EstimateDraft } from "@/lib/api";
-import { dirtyStore, editorStore, resetStore } from "@/lib/app-state";
+import { useAIAssistant } from "@/components/estimate/use-ai-assistant";
+import { ErrorSummaryBanner } from "@/components/patterns/error-summary-banner";
+import { FailureNotice } from "@/components/patterns/failure-notice";
+import { SectionCard } from "@/components/patterns/section-card";
+import { assigneeOptions, customerOptions, useMasters } from "@/hooks/use-masters";
+import { useMutation } from "@/hooks/use-mutation";
+import { api, toPayload, type EstimateDraft } from "@/lib/api";
+import type { ApiError } from "@/lib/api-client";
+import { dirtyStore, editorStore } from "@/lib/app-state";
 import {
-  applySuggestion,
   approvalViolations,
   blankLine,
   insertLine,
   isLocked,
   moveLine,
   productLine,
-  revertChanges,
   STATUS_LABEL,
   sum,
   validateHeader,
   validateLine,
 } from "@/lib/estimate";
 import { pct, yen } from "@/lib/format";
-import { useMasters } from "@/lib/masters";
-import type { AIAction, AIChange, Estimate, FieldError, Line, Violation } from "@/lib/types";
+import type { Estimate, FieldError, Line, Violation } from "@/lib/types";
 
 const FLASH_MS = 2800;
-/** AIの処理中に順に出す文言。動作を足したときの書き忘れは型で気づける。 */
-const PHASES: Record<AIAction, [string, string]> = {
-  extract_pdf: ["PDF資料を読み取っています", "品目と数量を明細に当てはめています"],
-  adjust_margin: ["明細ごとの粗利率を確認しています", "売価単価を計算しています"],
-  propose_prices: ["過去案件を検索しています", "単価を比較しています"],
-  free_text: ["指示を読み取っています", "明細を確認しています"],
-};
-
 const REVIEWED: Record<ReviewAction, string> = {
   approve: "承認しました",
   reject: "差し戻しました",
@@ -65,7 +60,17 @@ const fingerprint = (d: EstimateDraft) => JSON.stringify(toPayload(d));
  * 見積の編集画面。最後に保存した内容（saved）と編集中の内容（draft）を分けて持ち、
  * 未保存の判定・KPIの増減・取り消しをすべてこの差から求める。
  */
-export function EstimateEditor({ initial }: { initial: Estimate }) {
+export function EstimateEditor({
+  initial,
+  onReloaded,
+  onGone,
+}: {
+  initial: Estimate;
+  /** 最新を読み込み直した。親が編集状態ごと作り直す */
+  onReloaded: (latest: Estimate) => void;
+  /** 読み込み直したら、見積がなくなっていた */
+  onGone: (e: ApiError) => void;
+}) {
   const masters = useMasters();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => toDraft(initial));
@@ -77,11 +82,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
   const [flash, setFlash] = useState<Flash | null>(null);
   const [tab, setTab] = useState<SideTab>("main");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [greeting(initial)]);
-  const [aiPhase, setAiPhase] = useState<string | null>(null);
-
-  const messageId = useRef(1);
-  const undoable = useRef(new Map<number, AIChange[]>());
+  const { run, busy, failure, dismiss } = useMutation();
   const undoToasts = useRef(new Set<string | number>());
 
   const { lines } = draft;
@@ -173,70 +174,20 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
   }
 
   /* ---- AI ---- */
-  const say = (m: Extract<ChatMessage, { role: "ai" }>) => setMessages((ms) => [...ms, m]);
-
-  async function runAI(r: AIRequest) {
-    if (aiPhase || locked) return;
+  const ai = useAIAssistant({
+    initial,
+    getLines: () => latest.current.draft.lines,
+    isEditable: () => !isLocked(latest.current.saved.status),
+    onLines: (next, changed) => {
+      editLines(() => next);
+      highlight(changed);
+    },
+    onUndoable: undoToast,
+  });
+  function runAI(r: AIRequest) {
+    if (locked) return;
     setTab("main");
-    // updater は再実行されうるので、採番は外で済ませて純粋に保つ。
-    const requestId = messageId.current++;
-    const id = messageId.current++;
-    setMessages((ms) => [...ms, { id: requestId, role: "user", text: r.label }]);
-    const [first, second] = PHASES[r.action];
-    setAiPhase(first);
-    const timer = setTimeout(() => setAiPhase(second), 550);
-    try {
-      const res = await withMinDuration(
-        api.suggest(saved.id, {
-          action: r.action,
-          targetMargin: r.targetMargin,
-          prompt: r.prompt,
-          lines: latest.current.draft.lines,
-        }),
-        r.action === "extract_pdf" ? 1600 : 1100,
-      );
-      const { lines: next, applied } = applySuggestion(latest.current.draft.lines, res);
-      if (applied.length) {
-        editLines(() => next);
-        highlight(applied.map((c) => c.lineId));
-        undoable.current.set(id, applied);
-        undoToast(
-          applied[0].type === "add"
-            ? `AIが${applied.length}行を追加しました`
-            : `AIが${applied.length}行の売価を変更しました`,
-          () => undoAI(id),
-        );
-      }
-      say({
-        id,
-        role: "ai",
-        text: res.message,
-        notes: res.notes,
-        changes: res.changes,
-        before: res.before,
-        after: res.after,
-        state: applied.length ? "applied" : undefined,
-      });
-    } catch (e) {
-      say({ id, role: "ai", text: `処理できませんでした。${(e as Error).message}` });
-    } finally {
-      clearTimeout(timer);
-      setAiPhase(null);
-    }
-  }
-
-  function undoAI(id: number) {
-    const changes = undoable.current.get(id);
-    if (!changes) return;
-    if (isLocked(latest.current.saved.status)) return void toast.error("申請中のため元に戻せません");
-    undoable.current.delete(id);
-    const { lines: next, kept } = revertChanges(latest.current.draft.lines, changes);
-    editLines(() => next);
-    highlight(changes.filter((c) => c.type === "update").map((c) => c.lineId));
-    setMessages((ms) => ms.map((m) => (m.id === id && m.role === "ai" ? { ...m, state: "reverted" } : m)));
-    toast.success(
-      kept ? `AIの変更を元に戻しました（あとから直した${kept}行は残しました）` : "AIの変更を元に戻しました",
-    );
+    void ai.run(r);
   }
 
   /* ---- 保存・申請 ---- */
@@ -245,37 +196,28 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
     toast.error("入力エラーを直してください");
   }
 
-  function handleError(e: unknown) {
-    const err = e as ApiError;
-    if (err.code === "validation_failed" && err.fields.length) {
-      setServerErrors(err.fields);
-      setShowErrors(true);
-    }
-    toast.error(
-      err.message,
-      err.code === "version_conflict"
-        ? { duration: 12000, action: { label: "最新を読み込む", onClick: () => resetStore.set((n) => n + 1) } }
-        : undefined,
-    );
+  /** 検証エラーなら該当セルを示して true。ほかの失敗は useMutation に任せ、FailureNotice に出す。 */
+  function showFieldErrors(e: ApiError): boolean {
+    if (e.code !== "validation_failed" || !e.fields.length) return false;
+    setServerErrors(e.fields);
+    setShowErrors(true);
+    toast.error(e.message);
+    return true;
   }
 
-  /** 保存してサーバーの計算結果を取り込む。入力エラーや通信エラーなら null。 */
-  async function persist(): Promise<Estimate | null> {
+  /** 保存してサーバーの計算結果を取り込む。失敗したら null。編集中の内容には触れない。 */
+  async function persist(onError = showFieldErrors): Promise<Estimate | null> {
     const { draft: sent, saved: base, clientErrors: errs } = latest.current;
     if (errs.length) {
       revealErrors();
       return null;
     }
-    try {
-      const res = await withMinDuration(api.save(base.id, base.version, sent), 450);
-      setSaved(res);
-      setDraft((cur) => (cur === sent ? toDraft(res) : cur)); // 保存中に編集していたら、その内容を残す
-      setShowErrors(false);
-      return res;
-    } catch (e) {
-      handleError(e);
-      return null;
-    }
+    const res = await run(() => api.save(base.id, base.version, sent), { retry: () => void save(), onError });
+    if (!res) return null;
+    setSaved(res);
+    setDraft((cur) => (cur === sent ? toDraft(res) : cur)); // 保存中に編集していたら、その内容を残す
+    setShowErrors(false);
+    return res;
   }
 
   async function save(): Promise<boolean> {
@@ -291,68 +233,79 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
     return res !== null;
   }
 
+  /** 競合したとき、利用者が選んでから呼ぶ。取得に失敗したら、いまの画面をそのまま残す。 */
+  async function reload() {
+    const res = await run(() => api.get(initial.id), {
+      retry: () => void reload(),
+      onError: (e) => {
+        if (e.code !== "not_found") return false;
+        onGone(e);
+        return true;
+      },
+    });
+    if (!res) return;
+    toast.success("最新の内容を読み込みました");
+    onReloaded(res);
+  }
+
   function openSubmit() {
     if (clientErrors.length) return revealErrors();
     if (!lines.length) return void toast.error("明細を1行以上入力してください");
+    // 確認している金額が、遅れて届いた提案で変わらないようにする。
+    ai.cancel("承認申請を始めたため、処理を中止しました。明細は変わっていません。");
+    dismiss();
     setDialog("submit");
   }
 
-  async function submit(reason: string): Promise<string | null> {
-    const base = latest.current.dirty ? await persist() : latest.current.saved;
-    if (!base) {
-      setDialog(null);
-      return null;
-    }
-    try {
-      const res = await withMinDuration(api.submit(base.id, base.version, reason), 450);
-      setSaved(res);
-      setDraft(toDraft(res));
-      setDialog(null);
-      setTab("main");
-      toast.success("承認申請しました", { description: "承認待ちの間は編集できません" });
-      return null;
-    } catch (e) {
-      const err = e as ApiError;
-      if (err.code === "exception_reason_required") {
-        setServerViolations(err.violations);
-        return err.message;
+  /**
+   * 未保存の変更があれば保存してから申請する。
+   * 理由の不足と通信の失敗は、入力した理由を残したままダイアログで直せるよう、エラーを返して開いたままにする。
+   * 画面が古いときと明細のエラーは、ダイアログの中では直せないため閉じて画面側で知らせる。
+   */
+  async function submit(reason: string): Promise<ApiError | null> {
+    let inDialog: ApiError | null = null;
+    const onError = (e: ApiError) => {
+      if (e.code === "exception_reason_required") setServerViolations(e.violations);
+      else if (e.recovery !== "retry") {
+        setDialog(null);
+        return showFieldErrors(e);
       }
-      setDialog(null);
-      handleError(e);
-      return null;
-    }
+      inDialog = e;
+      return true;
+    };
+    const base = latest.current.dirty ? await persist(onError) : latest.current.saved;
+    const res = base && (await run(() => api.submit(base.id, base.version, reason), { onError }));
+    if (!res) return inDialog;
+    setSaved(res);
+    setDraft(toDraft(res));
+    setDialog(null);
+    setTab("main");
+    toast.success("承認申請しました", { description: "承認待ちの間は編集できません" });
+    return null;
   }
 
-  /** 申請後の操作。どれも版を送り、ほかの人が先に進めていたら競合として知らせる。 */
-  async function review(action: ReviewAction, comment: string): Promise<boolean> {
+  /** 申請後の操作。どれも画面が見ている版を送り、ほかの人が先に進めていたら競合として知らせる。 */
+  async function review(action: ReviewAction, comment: string) {
     const { id, version } = latest.current.saved;
     const calls = {
       approve: () => api.approve(id, version, comment),
       reject: () => api.reject(id, version, comment),
-      withdraw: () => api.withdraw(id),
+      withdraw: () => api.withdraw(id, version),
       markSent: () => api.markSent(id, version),
     };
-    try {
-      const res = await withMinDuration(calls[action](), 350);
-      setSaved(res);
-      setDraft(toDraft(res));
-      setTab("main");
-      const next = res.route.steps.find((s) => s.state === "current");
-      toast.success(REVIEWED[action], {
-        description:
-          action === "approve"
-            ? next
-              ? `次は${next.role} ${next.person}の承認です`
-              : "顧客へ提出できます"
-            : action === "markSent"
-              ? undefined
-              : "作成中に戻り、編集できます",
-      });
-      return true;
-    } catch (e) {
-      handleError(e);
-      return false;
-    }
+    const res = await run(calls[action], { retry: () => void review(action, comment) });
+    if (!res) return;
+    setSaved(res);
+    setDraft(toDraft(res));
+    setTab("main");
+    const next = res.route.steps.find((s) => s.state === "current");
+    const after: Record<ReviewAction, string | undefined> = {
+      approve: next ? `次は${next.role} ${next.person}の承認です` : "顧客へ提出できます",
+      reject: "作成中に戻り、編集できます",
+      withdraw: "作成中に戻り、編集できます",
+      markSent: undefined,
+    };
+    toast.success(REVIEWED[action], { description: after[action] });
   }
 
   /* ---- 画面全体との連携 ---- */
@@ -376,10 +329,9 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       locked,
       save: () => handlers.current.save(),
       showChat: () => setTab("main"),
-      extract: () =>
-        void handlers.current.runAI({ action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" }),
+      extract: () => handlers.current.runAI({ action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" }),
       adjustMargin: () =>
-        void handlers.current.runAI({ action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3 }),
+        handlers.current.runAI({ action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3 }),
       openEvidence: () => {
         const ls = latest.current.draft.lines;
         const l = ls.find((x) => x.source.kind !== "manual") ?? ls[0];
@@ -410,28 +362,27 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       ?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
-  const customerOptions = useMemo(
-    () =>
-      (masters?.customers ?? [{ id: initial.customerId, name: initial.customerName, kana: "" }]).map((c) => ({
-        value: c.id,
-        label: c.name,
-        keywords: `${c.kana} ${c.id}`,
-      })),
+  // マスタが届くまでは、保存済みの名前だけを選択肢にして表示を埋める。
+  const customers = useMemo(
+    () => customerOptions(masters?.customers ?? [{ id: initial.customerId, name: initial.customerName, kana: "" }]),
     [masters, initial.customerId, initial.customerName],
   );
-  const assignees = masters?.assignees ?? [{ id: initial.assigneeId, name: initial.assigneeName }];
-  const customerName = customerOptions.find((c) => c.value === draft.customerId)?.label ?? saved.customerName;
-  const assigneeName = assignees.find((a) => a.id === draft.assigneeId)?.name ?? saved.assigneeName;
+  const assignees = useMemo(
+    () => assigneeOptions(masters?.assignees ?? [{ id: initial.assigneeId, name: initial.assigneeName }]),
+    [masters, initial.assigneeId, initial.assigneeName],
+  );
+  const customerName = customers.find((c) => c.value === draft.customerId)?.label ?? saved.customerName;
+  const assigneeName = assignees.find((a) => a.value === draft.assigneeId)?.label ?? saved.assigneeName;
 
   return (
-    <main className="flex flex-col pb-(--gut) lg:h-full lg:min-h-[640px] lg:in-data-[density=relaxed]:min-h-[900px]">
+    <main className="flex flex-col pb-(--space-page) lg:h-full lg:min-h-[640px] lg:in-data-[density=relaxed]:min-h-[900px]">
       <EstimateHeader
         saved={saved}
         draft={draft}
         errors={headerErrors}
         dirty={dirty}
         saving={saving}
-        customers={customerOptions}
+        customers={customers}
         assignees={assignees}
         onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
         onPdf={() => setDialog("pdf")}
@@ -440,55 +391,65 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       />
 
       <div className="page flex min-h-0 flex-1 flex-col">
+        {failure && (
+          <div className="mx-(--space-page) mt-(--space-gap)">
+            <FailureNotice failure={failure} dirty={dirty} busy={busy} onReload={reload} onDismiss={dismiss} />
+          </div>
+        )}
         {showErrors && errors.length > 0 && (
-          <ErrorBanner errors={errors} lines={lines} onClose={() => setShowErrors(false)} />
+          <ErrorSummaryBanner items={toSummaryItems(errors, lines)} onClose={() => setShowErrors(false)} />
         )}
         <KpiBar totals={totals} saved={savedTotals} />
 
-        <div className="mt-(--gap) grid min-h-0 flex-1 gap-(--gap) px-(--gut) lg:grid-cols-(--work-cols) lg:grid-rows-[minmax(0,1fr)]">
-          <section aria-label="見積明細" className="panel flex min-h-0 min-w-0 flex-col overflow-hidden">
-            <div className="flex min-h-(--h-bar) flex-none flex-wrap items-center gap-x-3 gap-y-1 px-(--px) py-1 text-(length:--t-b) whitespace-nowrap text-muted-foreground">
-              <b className="text-(length:--t-l) text-foreground">明細</b>
-              <span>{lines.length}行</span>
-              {checkCount > 0 && (
-                <button
-                  type="button"
-                  onClick={nextCheck}
-                  className="rounded border border-[#ddb066] bg-warn-soft px-2 text-(length:--t-s) leading-5 text-warn shadow-btn transition hover:border-warn hover:bg-[#fbe8c4] active:scale-[0.98]"
-                >
-                  要確認 {checkCount}件を見る
-                </button>
-              )}
-              {!locked && clientErrors.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => jumpToField(clientErrors[0])}
-                  className="rounded border border-red-300 bg-bad-soft px-2 text-(length:--t-s) leading-5 text-destructive shadow-btn transition hover:border-destructive active:scale-[0.98]"
-                >
-                  入力エラー {clientErrors.length}件
-                </button>
-              )}
-              {locked ? (
-                <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>
-              ) : (
-                <span className="ml-auto hidden items-center gap-1.5 text-(length:--t-s) xl:flex">
-                  <i className="h-[13px] w-[22px] rounded-[3px] border border-slate-400 bg-white shadow-[inset_0_1px_2px_rgb(15_23_42/.1)]" />
-                  枠のある欄は入力、枠のない数字は自動計算
-                </span>
-              )}
-              {!locked && (
-                <div className="max-xl:ml-auto">
-                  <ProductPicker
-                    look="toolbar"
-                    masters={masters}
-                    kind={saved.kind}
-                    categories={saved.categories}
-                    category={lines.at(-1)?.category ?? 0}
-                    onPick={addLine}
-                  />
-                </div>
-              )}
-            </div>
+        <div className="estimate-work mt-(--space-gap) grid min-h-0 flex-1 gap-(--space-gap) px-(--space-page) lg:grid-cols-(--work-columns) lg:grid-rows-[minmax(0,1fr)]">
+          <SectionCard
+            title="明細"
+            label="見積明細"
+            plain
+            meta={
+              <>
+                <span>{lines.length}行</span>
+                {checkCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={nextCheck}
+                    className="rounded border border-warn-border bg-warn-soft px-2 text-(length:--text-note) leading-5 text-warn shadow-btn transition hover:border-warn hover:bg-[#fbe8c4] active:scale-[0.98]"
+                  >
+                    要確認 {checkCount}件を見る
+                  </button>
+                )}
+                {!locked && clientErrors.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => jumpToField(clientErrors[0])}
+                    className="rounded border border-red-300 bg-bad-soft px-2 text-(length:--text-note) leading-5 text-destructive shadow-btn transition hover:border-destructive active:scale-[0.98]"
+                  >
+                    入力エラー {clientErrors.length}件
+                  </button>
+                )}
+                {locked ? (
+                  <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>
+                ) : (
+                  <span className="ml-auto hidden items-center gap-1.5 text-(length:--text-note) xl:flex">
+                    <i className="h-[13px] w-[22px] rounded-[3px] border border-slate-400 bg-white shadow-[inset_0_1px_2px_rgb(15_23_42/.1)]" />
+                    枠のある欄は入力、枠のない数字は自動計算
+                  </span>
+                )}
+                {!locked && (
+                  <div className="max-xl:ml-auto">
+                    <ProductPicker
+                      look="toolbar"
+                      masters={masters}
+                      kind={saved.kind}
+                      categories={saved.categories}
+                      category={lines.at(-1)?.category ?? 0}
+                      onPick={addLine}
+                    />
+                  </div>
+                )}
+              </>
+            }
+          >
             <LinesTable
               lines={lines}
               categories={saved.categories}
@@ -501,32 +462,40 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
               actions={actions}
               onAdd={addLine}
             />
-            <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t-2 bg-muted px-(--px) py-(--py-sec) text-(length:--t-b) text-muted-foreground">
+            <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t-2 bg-muted px-(--space-card-x) py-(--space-section-y) text-(length:--text-body) text-muted-foreground">
               <span>
-                小計<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.subtotal)}</span>
+                小計<span className="ml-1.5 text-(length:--text-heading) text-foreground">{yen(totals.subtotal)}</span>
               </span>
               <span>
-                消費税（10%）<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.tax)}</span>
+                消費税（10%）
+                <span className="ml-1.5 text-(length:--text-heading) text-foreground">{yen(totals.tax)}</span>
               </span>
               <span>
                 税込合計<b className="ml-1.5 text-[15px] text-foreground">¥{yen(totals.total)}</b>
               </span>
             </div>
-          </section>
+          </SectionCard>
 
           {locked ? (
-            <ApprovalPanel estimate={saved} tab={tab} onTab={setTab} selected={selected} onAction={review} />
+            <ApprovalPanel
+              key={saved.version}
+              estimate={saved}
+              tab={tab}
+              onTab={setTab}
+              selected={selected}
+              onAction={review}
+            />
           ) : (
             <AIPanel
               estimate={saved}
               lines={lines}
               tab={tab}
               onTab={setTab}
-              messages={messages}
-              busy={aiPhase}
+              messages={ai.messages}
+              busy={ai.phase}
               selected={selected}
               onRequest={runAI}
-              onUndo={undoAI}
+              onUndo={ai.undo}
               onConfirm={confirmLine}
               onEvidence={(id) =>
                 lines.some((l) => l.id === id) ? actions.evidence(id) : toast.error("この明細は削除されています")

@@ -1,75 +1,15 @@
-import { pushLog } from "@/lib/api-log";
+import { request } from "@/lib/api-client";
 import type {
   AIAction,
   AIResult,
   Dashboard,
   Estimate,
   EstimateList,
-  FieldError,
   Line,
   Masters,
   RoutePreview,
   Status,
-  Violation,
 } from "@/lib/types";
-
-const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly fields: FieldError[] = [],
-    readonly violations: Violation[] = [],
-  ) {
-    super(message);
-  }
-}
-
-/** Go API を呼び、結果を通信ログへ記録する。中断したリクエストは記録しない。 */
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const at = Date.now();
-  const start = performance.now();
-  const record = (status: number | null, response: unknown, serverMs: number | null = null) =>
-    pushLog({ method, path, at, status, ms: performance.now() - start, serverMs, request: body, response });
-
-  let res: Response;
-  let text: string;
-  try {
-    res = await fetch(BASE + path, {
-      method,
-      signal,
-      cache: "no-store",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    text = await res.text();
-  } catch (e) {
-    if (signal?.aborted) throw e;
-    record(null, { error: "network" });
-    throw new ApiError(0, "network", "APIに接続できません。Goサーバーが起動しているか確認してください");
-  }
-
-  let json: unknown = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    // プロキシ先が落ちていると JSON 以外が返る。下でエラーとして扱う。
-  }
-  const dur = /dur=([\d.]+)/.exec(res.headers.get("Server-Timing") ?? "");
-  record(res.status, json ?? text.slice(0, 500), dur ? Number(dur[1]) : null);
-
-  if (!res.ok || json === null) {
-    const err = (
-      json as { error?: { code: string; message: string; fields?: FieldError[]; violations?: Violation[] } } | null
-    )?.error;
-    throw err
-      ? new ApiError(res.status, err.code, err.message, err.fields, err.violations)
-      : new ApiError(res.status, "network", "APIに接続できません。Goサーバーが起動しているか確認してください");
-  }
-  return json as T;
-}
 
 export interface EstimateDraft {
   title: string;
@@ -120,6 +60,7 @@ export function toPayload(d: EstimateDraft) {
 
 const at = (id: string) => `/api/estimates/${encodeURIComponent(id)}`;
 
+/** エンドポイントの一覧。保存済みの見積を変えるものは、必ず画面が見ている version を受け取って送る。 */
 export const api = {
   masters: () => request<Masters>("GET", "/api/masters"),
   dashboard: (signal?: AbortSignal) => request<Dashboard>("GET", "/api/dashboard", undefined, signal),
@@ -130,13 +71,16 @@ export const api = {
   create: (input: NewEstimate) => request<Estimate>("POST", "/api/estimates", input),
   save: (id: string, version: number, draft: EstimateDraft) =>
     request<Estimate>("PUT", at(id), { version, ...toPayload(draft) }),
-  suggest: (id: string, input: { action: AIAction; targetMargin?: number; prompt?: string; lines: Line[] }) =>
-    request<AIResult>("POST", `${at(id)}/ai-suggest`, { ...input, lines: input.lines.map(toLinePayload) }),
+  suggest: (
+    id: string,
+    input: { action: AIAction; targetMargin?: number; prompt?: string; lines: Line[] },
+    signal?: AbortSignal,
+  ) => request<AIResult>("POST", `${at(id)}/ai-suggest`, { ...input, lines: input.lines.map(toLinePayload) }, signal),
   submit: (id: string, version: number, exceptionReason: string) =>
     request<Estimate>("POST", `${at(id)}/submit`, { version, exceptionReason }),
-  withdraw: (id: string) => request<Estimate>("POST", `${at(id)}/withdraw`),
-  previewRoute: (id: string, lines: Line[]) =>
-    request<RoutePreview>("POST", `${at(id)}/approval-preview`, { lines: lines.map(toLinePayload) }),
+  withdraw: (id: string, version: number) => request<Estimate>("POST", `${at(id)}/withdraw`, { version }),
+  previewRoute: (id: string, lines: Line[], signal?: AbortSignal) =>
+    request<RoutePreview>("POST", `${at(id)}/approval-preview`, { lines: lines.map(toLinePayload) }, signal),
   approve: (id: string, version: number, comment: string) =>
     request<Estimate>("POST", `${at(id)}/approve`, { version, comment }),
   reject: (id: string, version: number, comment: string) =>
@@ -144,10 +88,3 @@ export const api = {
   markSent: (id: string, version: number) => request<Estimate>("POST", `${at(id)}/mark-sent`, { version }),
   reset: () => request<{ restored: number; ids: string[] }>("POST", "/api/demo/reset"),
 };
-
-/** ローカルAPIは数ミリ秒で返るため、処理中の表示が読める最短時間を確保する。 */
-export async function withMinDuration<T>(p: Promise<T>, ms: number): Promise<T> {
-  const [r] = await Promise.allSettled([p, new Promise((ok) => setTimeout(ok, ms))]);
-  if (r.status === "rejected") throw r.reason;
-  return r.value;
-}
