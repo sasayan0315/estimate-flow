@@ -1,7 +1,8 @@
 import { createStore } from "@/lib/store";
 
 export type Density = "dense" | "relaxed";
-export const DENSITY_KEY = "estimateflow:density";
+/** app/layout.tsx の復元スクリプトと同じキー */
+const DENSITY_KEY = "estimateflow:density";
 
 // 初回描画の前に layout のスクリプトが data-density を付けるため、その値を正とする。
 const initialDensity: Density =

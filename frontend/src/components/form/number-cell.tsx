@@ -4,7 +4,12 @@ import { useState } from "react";
 import { parseNumber } from "@/lib/format";
 
 /** 数値セル。入力中は打った文字をそのまま見せ、離れるとカンマ区切りに整える。 */
-export function NumberCell({ value, onChange, decimals = 0, ...props }: {
+export function NumberCell({
+  value,
+  onChange,
+  decimals = 0,
+  ...props
+}: {
   value: number | null;
   onChange: (v: number | null) => void;
   decimals?: number;

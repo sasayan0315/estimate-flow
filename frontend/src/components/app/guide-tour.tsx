@@ -44,7 +44,12 @@ const STEPS: Step[] = [
   },
 ];
 
-interface Box { x: number; y: number; w: number; h: number }
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 const PAD = 5;
 const CARD_W = 330;
 
@@ -79,10 +84,13 @@ function TourStep({ index }: { index: number }) {
     let raf = 0;
     let last = "";
     const tick = () => {
-      const found = step.targets.map(find).filter((el) => el !== null).map((el) => {
-        const r = el.getBoundingClientRect();
-        return { x: r.x - PAD, y: r.y - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 };
-      });
+      const found = step.targets
+        .map(find)
+        .filter((el) => el !== null)
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x - PAD, y: r.y - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 };
+        });
       const h = card.current?.offsetHeight ?? 200;
       const key = JSON.stringify([found, h, innerWidth, innerHeight]);
       if (key !== last) {
@@ -111,17 +119,37 @@ function TourStep({ index }: { index: number }) {
   const width = Math.min(CARD_W, vw - 24);
   // 左に置けるなら左、だめなら下、それも無理なら上。
   const left = main.x - width - 16;
-  const pos = left > 12
-    ? { left, top: clamp(main.y + main.h / 2 - cardH / 2, 12, vh - cardH - 12) }
-    : { left: clamp(main.x, 12, vw - width - 12), top: main.y + main.h + 12 + cardH < vh ? main.y + main.h + 12 : Math.max(12, main.y - cardH - 12) };
-  const holes = boxes.map((b) => `M${b.x + 6} ${b.y}h${b.w - 12}a6 6 0 0 1 6 6v${b.h - 12}a6 6 0 0 1-6 6h${12 - b.w}a6 6 0 0 1-6-6v${12 - b.h}a6 6 0 0 1 6-6z`).join("");
+  const pos =
+    left > 12
+      ? { left, top: clamp(main.y + main.h / 2 - cardH / 2, 12, vh - cardH - 12) }
+      : {
+          left: clamp(main.x, 12, vw - width - 12),
+          top: main.y + main.h + 12 + cardH < vh ? main.y + main.h + 12 : Math.max(12, main.y - cardH - 12),
+        };
+  const holes = boxes
+    .map(
+      (b) =>
+        `M${b.x + 6} ${b.y}h${b.w - 12}a6 6 0 0 1 6 6v${b.h - 12}a6 6 0 0 1-6 6h${12 - b.w}a6 6 0 0 1-6-6v${12 - b.h}a6 6 0 0 1 6-6z`,
+    )
+    .join("");
 
   return (
     <>
       {/* くり抜いた部分はクリックを通すので、照らした対象をそのまま操作できる */}
-      <svg className="pointer-events-none fixed inset-0 z-[60] size-full animate-in duration-200 fade-in" aria-hidden="true">
-        <path d={`M0 0H${vw}V${vh}H0z${holes}`} fill="#0f172a" fillOpacity=".58" fillRule="evenodd" className="pointer-events-auto" />
-        {boxes.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill="none" stroke="#38bdf8" strokeWidth="2" />)}
+      <svg
+        className="pointer-events-none fixed inset-0 z-[60] size-full animate-in duration-200 fade-in"
+        aria-hidden="true"
+      >
+        <path
+          d={`M0 0H${vw}V${vh}H0z${holes}`}
+          fill="#0f172a"
+          fillOpacity=".58"
+          fillRule="evenodd"
+          className="pointer-events-auto"
+        />
+        {boxes.map((b, i) => (
+          <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill="none" stroke="#38bdf8" strokeWidth="2" />
+        ))}
       </svg>
       <div
         ref={card}
@@ -131,22 +159,54 @@ function TourStep({ index }: { index: number }) {
         className="fixed z-[61] animate-in rounded-xl bg-white p-4 shadow-2xl ring-1 ring-slate-900/10 duration-200 fade-in zoom-in-95"
       >
         <div className="flex items-start gap-2">
-          <span className="grid size-6 flex-none place-items-center rounded-full bg-primary text-xs font-semibold text-white">{index + 1}</span>
+          <span className="grid size-6 flex-none place-items-center rounded-full bg-primary text-xs font-semibold text-white">
+            {index + 1}
+          </span>
           <h2 className="flex-1 text-sm leading-6 font-semibold">{step.title}</h2>
-          <button type="button" onClick={close} aria-label="ガイドを閉じる" className="grid size-6 place-items-center rounded text-slate-500 hover:bg-muted"><X className="size-4" /></button>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="ガイドを閉じる"
+            className="grid size-6 place-items-center rounded text-slate-500 hover:bg-muted"
+          >
+            <X className="size-4" />
+          </button>
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600">{step.body}</p>
         {step.action && (
-          <Button variant="outline" className="mt-3 h-8 w-full border-sky-300 bg-sky-50 text-xs text-primary-strong" disabled={editor?.locked && index < 3} onClick={() => step.action?.run(editor)}>
+          <Button
+            variant="outline"
+            className="mt-3 h-8 w-full border-sky-300 bg-sky-50 text-xs text-primary-strong"
+            disabled={editor?.locked && index < 3}
+            onClick={() => step.action?.run(editor)}
+          >
             {step.action.label}
           </Button>
         )}
         <div className="mt-3 flex items-center gap-2">
           <div className="flex gap-1" aria-hidden="true">
-            {STEPS.map((_, i) => <span key={i} className={cn("h-1.5 rounded-full transition-all", i === index ? "w-4 bg-primary" : "w-1.5 bg-slate-300")} />)}
+            {STEPS.map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  i === index ? "w-4 bg-primary" : "w-1.5 bg-slate-300",
+                )}
+              />
+            ))}
           </div>
-          <button type="button" onClick={close} className="ml-auto rounded px-2 py-1 text-xs text-slate-500 hover:text-slate-900 hover:underline">スキップ</button>
-          {index > 0 && <Button variant="outline" className="h-7 px-2.5 text-xs" onClick={() => tourStore.set(index - 1)}>戻る</Button>}
+          <button
+            type="button"
+            onClick={close}
+            className="ml-auto rounded px-2 py-1 text-xs text-slate-500 hover:text-slate-900 hover:underline"
+          >
+            スキップ
+          </button>
+          {index > 0 && (
+            <Button variant="outline" className="h-7 px-2.5 text-xs" onClick={() => tourStore.set(index - 1)}>
+              戻る
+            </Button>
+          )}
           <Button
             ref={next}
             className="h-7 px-3 text-xs"

@@ -16,12 +16,15 @@ import (
 
 const maxBody = 1 << 20 // 1MiB
 
+// Handler はAPIの各エンドポイントを持つ。
 type Handler struct {
 	svc     *service.Service
 	started time.Time
 }
 
 // New はルーティングとミドルウェアを組み立てる。
+// 外側から 計時 → CORS → panic回復 → 404/405のJSON化 の順。回復を CORS の内側に置くので、
+// 500 でも CORS ヘッダーが付き、画面はエラーの中身を読める。
 func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler {
 	h := &Handler{svc: svc, started: time.Now()}
 	mux := http.NewServeMux()
@@ -107,6 +110,10 @@ type errorBody struct {
 	Violations []domain.Violation  `json:"violations,omitempty"`
 }
 
+// respond は service のエラーをHTTPステータスへ対応付ける唯一の場所。
+//
+//   - 422：内容の問題。入力を直すか、例外承認の理由を添えれば通る。
+//   - 409：状態の問題。版の競合や申請済みなど、読み込み直しが必要。
 func respond(w http.ResponseWriter, status int, body any, err error) {
 	if err == nil {
 		writeJSON(w, status, body)
@@ -148,6 +155,7 @@ func writeError(w http.ResponseWriter, status int, e errorBody) {
 }
 
 // decode はJSONを読み取る。未知の項目や余分なデータは400にする。
+// 項目名の打ち間違いを黙って無視すると、保存できたように見えて値が消えるため。
 func decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
 	var v T
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {

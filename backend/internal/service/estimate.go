@@ -28,13 +28,16 @@ type Repository interface {
 	Assignee(id string) (domain.Assignee, bool)
 }
 
+// Service は見積の業務操作をまとめる。時刻を外から渡すのは、テストで固定するため。
 type Service struct {
 	repo Repository
 	now  func() time.Time
 }
 
+// New は保管先と時計を受け取って Service を作る。
 func New(repo Repository, now func() time.Time) *Service { return &Service{repo: repo, now: now} }
 
+// Masters は画面の選択肢（取引先・商品・担当者など）を返す。
 func (s *Service) Masters() domain.Masters { return s.repo.Masters() }
 
 // ResetResult はデモ初期化の結果。
@@ -44,6 +47,7 @@ type ResetResult struct {
 	ResetAt  time.Time `json:"resetAt"`
 }
 
+// Reset は全案件を初期データへ戻す。
 func (s *Service) Reset() ResetResult {
 	r := ResetResult{Restored: s.repo.Reset(), IDs: []string{}, ResetAt: s.now()}
 	for _, e := range s.repo.List() {
@@ -115,6 +119,7 @@ func (s *Service) List(q string, status domain.Status) (ListResult, error) {
 	return res, nil
 }
 
+// Get は見積1件を返す。
 func (s *Service) Get(id string) (domain.Estimate, error) {
 	e, err := s.repo.Get(id)
 	return e, mapErr(err)
@@ -180,6 +185,7 @@ type SaveInput struct {
 }
 
 // Save は検証と再計算をしてから保存する。
+// 版の確認から書き込みまでを Update の1ロックで行い、同時に保存されても片方を黙って失わない。
 func (s *Service) Save(id string, in SaveInput) (domain.Estimate, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	e, err := s.repo.Update(id, func(e *domain.Estimate) error {
@@ -213,7 +219,9 @@ type SubmitInput struct {
 	ExceptionReason string `json:"exceptionReason"`
 }
 
-// Submit は保存済みの内容を検証し、業務ルールに触れる場合は例外承認の理由を必須にする。
+// Submit は保存済みの内容で承認を申請する。
+// 業務ルールに触れるのに理由がなければ ExceptionReasonRequiredError を返す。
+// 判定は画面から届いた値ではなく、保存済みの明細を計算し直した結果で行う。
 func (s *Service) Submit(id string, in SubmitInput) (domain.Estimate, error) {
 	reason := strings.TrimSpace(in.ExceptionReason)
 	e, err := s.repo.Update(id, func(e *domain.Estimate) error {

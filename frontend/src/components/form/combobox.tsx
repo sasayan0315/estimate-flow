@@ -15,7 +15,16 @@ export interface ComboOption {
 }
 
 /** 検索付きの選択欄。入力で絞り込み、上下キーとEnterで選ぶ。 */
-export function Combobox({ value, options, onChange, placeholder, searchPlaceholder, className, disabled, ...aria }: {
+export function Combobox({
+  value,
+  options,
+  onChange,
+  placeholder,
+  searchPlaceholder,
+  className,
+  disabled,
+  ...aria
+}: {
   value: string;
   options: ComboOption[];
   onChange: (v: string) => void;
@@ -44,7 +53,10 @@ export function Combobox({ value, options, onChange, placeholder, searchPlacehol
         {!disabled && <ChevronsUpDown className="size-3.5 flex-none text-slate-500" />}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[max(var(--radix-popover-trigger-width),260px)] p-0">
-        <Command defaultValue={value} filter={(_, search, keywords) => (matches(keywords?.join(" ") ?? "", search) ? 1 : 0)}>
+        <Command
+          defaultValue={value}
+          filter={(_, search, keywords) => (matches(keywords?.join(" ") ?? "", search) ? 1 : 0)}
+        >
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList className="p-1">
             <CommandEmpty>該当する候補がありません</CommandEmpty>

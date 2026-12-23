@@ -6,6 +6,7 @@ import (
 	"estimateflow/internal/domain"
 )
 
+// handler がHTTPステータスへ対応付ける、想定内の失敗。文言はそのまま画面に出る。
 var (
 	ErrNotFound        = errors.New("見積が見つかりません")
 	ErrVersionConflict = errors.New("ほかの操作で見積が更新されています。読み込み直してください")

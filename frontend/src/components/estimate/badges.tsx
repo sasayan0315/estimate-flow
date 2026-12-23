@@ -12,16 +12,35 @@ const STATUS_COLOR: Record<Status, string> = {
 
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-px text-(length:--t-s) whitespace-nowrap", STATUS_COLOR[status], className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-px text-(length:--t-s) whitespace-nowrap",
+        STATUS_COLOR[status],
+        className,
+      )}
+    >
       <span className="size-1.5 rounded-full bg-current" />
       {STATUS_LABEL[status]}
     </span>
   );
 }
 
-export const SOURCE_ICON: Record<SourceKind, typeof FileText> = { ai: FileText, past: History, check: CircleAlert, manual: PencilLine };
+const SOURCE_ICON: Record<SourceKind, typeof FileText> = {
+  ai: FileText,
+  past: History,
+  check: CircleAlert,
+  manual: PencilLine,
+};
 
-export function SourceBadge({ kind, onClick, ...props }: { kind: SourceKind; onClick?: () => void; "data-tour"?: string }) {
+export function SourceBadge({
+  kind,
+  onClick,
+  ...props
+}: {
+  kind: SourceKind;
+  onClick?: () => void;
+  "data-tour"?: string;
+}) {
   const Icon = SOURCE_ICON[kind];
   const label = SOURCE_LABEL[kind];
   const inner = (
@@ -30,9 +49,22 @@ export function SourceBadge({ kind, onClick, ...props }: { kind: SourceKind; onC
       {label}
     </>
   );
-  if (!onClick) return <span className="bd" data-kind={kind}>{inner}</span>;
+  if (!onClick)
+    return (
+      <span className="bd" data-kind={kind}>
+        {inner}
+      </span>
+    );
   return (
-    <button type="button" className="bd" data-kind={kind} onClick={onClick} title={`${label}：根拠を見る`} aria-label={`${label}：根拠を見る`} {...props}>
+    <button
+      type="button"
+      className="bd"
+      data-kind={kind}
+      onClick={onClick}
+      title={`${label}：根拠を見る`}
+      aria-label={`${label}：根拠を見る`}
+      {...props}
+    >
       {inner}
     </button>
   );

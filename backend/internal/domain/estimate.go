@@ -20,24 +20,12 @@ const (
 // Statuses は一覧の件数集計などで使う表示順。
 var Statuses = []Status{StatusDraft, StatusAIDraft, StatusPending, StatusSubmitted}
 
+// Valid は定義済みの状態かどうか。APIから届いた文字列の検査に使う。
 func (s Status) Valid() bool { return slices.Contains(Statuses, s) }
 
 // Locked は明細を編集できない状態かどうか。
+// 承認者が見ている金額と保存内容がずれないよう、申請した時点で編集を止める。
 func (s Status) Locked() bool { return s == StatusPending || s == StatusSubmitted }
-
-func (s Status) Label() string {
-	switch s {
-	case StatusDraft:
-		return "作成中"
-	case StatusAIDraft:
-		return "AI下書き"
-	case StatusPending:
-		return "承認待ち"
-	case StatusSubmitted:
-		return "提出済"
-	}
-	return string(s)
-}
 
 // SourceKind は明細の根拠の種類。
 type SourceKind string
@@ -49,6 +37,7 @@ const (
 	SourceManual SourceKind = "manual" // 手入力
 )
 
+// Valid は定義済みの根拠の種類かどうか。
 func (k SourceKind) Valid() bool {
 	return k == SourceAI || k == SourcePast || k == SourceCheck || k == SourceManual
 }
@@ -85,6 +74,7 @@ type Line struct {
 }
 
 // PastMax は過去最高単価。過去実績がなければ false を返す。
+// 0 を返すと「過去最高は0円」と読めて全行が超過扱いになるため、有無を分けて返す。
 func (l Line) PastMax() (int64, bool) {
 	if len(l.PastPrices) == 0 {
 		return 0, false
@@ -202,6 +192,7 @@ func (e Estimate) Clone() Estimate {
 	return e
 }
 
+// CloneLines は明細をポインタの先まで複製する。
 func CloneLines(lines []Line) []Line {
 	out := make([]Line, len(lines))
 	for i, l := range lines {

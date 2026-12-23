@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { dirtyStore, editorStore, guardedMove, pendingMoveStore } from "@/lib/app-state";
 
@@ -61,9 +68,20 @@ export function UnsavedGuard() {
           <AlertDialogDescription>このまま移動すると、編集中の内容は失われます。</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <Button variant="outline" onClick={cancel} disabled={saving}>編集に戻る</Button>
-          <Button variant="outline" className="text-destructive hover:border-destructive hover:bg-bad-soft hover:text-destructive" onClick={leave} disabled={saving}>破棄して移動</Button>
-          <Button onClick={saveAndLeave} loading={saving}>保存して移動</Button>
+          <Button variant="outline" onClick={cancel} disabled={saving}>
+            編集に戻る
+          </Button>
+          <Button
+            variant="outline"
+            className="text-destructive hover:border-destructive hover:bg-bad-soft hover:text-destructive"
+            onClick={leave}
+            disabled={saving}
+          >
+            破棄して移動
+          </Button>
+          <Button onClick={saveAndLeave} loading={saving}>
+            保存して移動
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

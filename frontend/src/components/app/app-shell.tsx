@@ -24,7 +24,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <GuideTour />
       <UnsavedGuard />
       {creating && <NewEstimateDialog onClose={() => newEstimateStore.set(false)} />}
-      <Toaster position="bottom-right" offset={{ bottom: logOpen ? 336 : 20, right: 20 }} mobileOffset={{ bottom: 16 }} />
+      <Toaster
+        position="bottom-right"
+        offset={{ bottom: logOpen ? 336 : 20, right: 20 }}
+        mobileOffset={{ bottom: 16 }}
+      />
     </TooltipProvider>
   );
 }

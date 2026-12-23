@@ -9,7 +9,16 @@ import { addDays, endOfNextMonth, fromISO, showDate, today, toISO } from "@/lib/
 import { cn } from "@/lib/utils";
 
 /** カレンダー付きの日付欄。base を渡すと「30日後」「翌月末」をその日付から数える。 */
-export function DatePicker({ value, onChange, base, baseLabel, min, className, disabled, ...aria }: {
+export function DatePicker({
+  value,
+  onChange,
+  base,
+  baseLabel,
+  min,
+  className,
+  disabled,
+  ...aria
+}: {
   value: string;
   onChange: (iso: string) => void;
   base?: string;
@@ -29,7 +38,12 @@ export function DatePicker({ value, onChange, base, baseLabel, min, className, d
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger type="button" disabled={disabled} className={cn("field", !value && "text-muted-foreground", className)} {...aria}>
+      <PopoverTrigger
+        type="button"
+        disabled={disabled}
+        className={cn("field", !value && "text-muted-foreground", className)}
+        {...aria}
+      >
         <CalendarDays className="size-3.5 flex-none text-primary" />
         <span className="truncate">{value ? showDate(value) : "日付を選択"}</span>
       </PopoverTrigger>
@@ -40,7 +54,19 @@ export function DatePicker({ value, onChange, base, baseLabel, min, className, d
   );
 }
 
-function PickerBody({ value, base, baseLabel, min, onPick }: { value: string; base: string; baseLabel?: string; min?: string; onPick: (iso: string) => void }) {
+function PickerBody({
+  value,
+  base,
+  baseLabel,
+  min,
+  onPick,
+}: {
+  value: string;
+  base: string;
+  baseLabel?: string;
+  min?: string;
+  onPick: (iso: string) => void;
+}) {
   const quick = [
     { label: "今日", iso: today() },
     { label: "30日後", iso: addDays(base, 30) },
@@ -65,7 +91,9 @@ function PickerBody({ value, base, baseLabel, min, onPick }: { value: string; ba
             </button>
           ))}
         </div>
-        {baseLabel && <p className="mt-1.5 text-[11px] text-muted-foreground">30日後・翌月末は{baseLabel}から数えます</p>}
+        {baseLabel && (
+          <p className="mt-1.5 text-[11px] text-muted-foreground">30日後・翌月末は{baseLabel}から数えます</p>
+        )}
       </div>
       <Calendar
         mode="single"

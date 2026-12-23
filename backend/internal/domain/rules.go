@@ -8,11 +8,17 @@ import (
 	"unicode/utf8"
 )
 
-// 業務ルールの閾値。
+// 粗利率の業務ルール。
+//
+// 目標と下限を分けているのは、「目標には届かないが通常の範囲」と「理由の説明が要る水準」を
+// 区別するため。目標未達は画面で知らせるだけにし、下限を割ったときだけ例外承認を求める。
 const (
-	MarginTarget    = 0.30 // 目標粗利率
-	MarginThreshold = 0.25 // これを下回ると例外承認
+	MarginTarget    = 0.30 // 目標粗利率。AIの自動調整が既定で目指す値
+	MarginThreshold = 0.25 // 下限。これを下回ると例外承認（ちょうど25%は通常承認）
+)
 
+// 入力の上限。桁の打ち間違いを保存前に止め、金額の合計を int64 の範囲に収める。
+const (
 	MaxLines    = 200
 	MaxQuantity = 999_999
 	MaxPrice    = 99_999_999
@@ -39,7 +45,14 @@ type Approval struct {
 	Violations     []Violation `json:"violations"`
 }
 
-// EvaluateApproval は「粗利率25%未満」「過去最高単価超え」を判定する。
+// EvaluateApproval は、通常の承認で進めてよいか、例外承認の理由が要るかを判定する。
+//
+//   - 粗利率25%未満：値引きや原価の見落としを、担当者だけの判断で通さないため。
+//     行ごとではなく合計で見る。戦略的に安くした行を、ほかの行で補うことは認める。
+//   - 過去最高単価超え：高すぎる単価は粗利率では見つからず、むしろ良く見えてしまうため、
+//     行ごとに過去実績と比べる。
+//
+// どちらも禁止ではない。事情があって外れることはあるので、理由を残せば申請できる。
 func EvaluateApproval(lines []Line, t Totals) Approval {
 	a := Approval{Violations: []Violation{}}
 	if t.Margin != nil && *t.Margin < MarginThreshold {
@@ -75,7 +88,9 @@ type FieldError struct {
 	Message string `json:"message"`
 }
 
-// ValidateLines は明細の入力検証。画面側と同じ規則をサーバーでも必ず通す。
+// ValidateLines は明細の入力検証。
+// 画面でも同じ規則で確かめるが、APIを直接呼べば迂回できるため、サーバーの判定を正とする。
+// 最初の1件で止めず全件を返すのは、画面が誤りのあるセルをまとめて示せるようにするため。
 func ValidateLines(lines []Line, categories int) []FieldError {
 	var errs []FieldError
 	if len(lines) > MaxLines {
@@ -129,7 +144,7 @@ func validatePrice(v *int64, field, label string, add func(field, code, msg stri
 	}
 }
 
-// ValidateHeader は案件名と日付の検証。
+// ValidateHeader は案件名と日付の検証。有効期限が見積日より前だと、提出時点で失効した見積になる。
 func ValidateHeader(title, issueDate, validUntil string) []FieldError {
 	var errs []FieldError
 	if strings.TrimSpace(title) == "" {

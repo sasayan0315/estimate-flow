@@ -15,9 +15,14 @@ export interface ApiLogEntry {
   response: unknown;
 }
 
+/** 応答の本文も持つため、古いものから捨ててメモリの増え続けを防ぐ。 */
 const LIMIT = 50;
 let nextId = 1;
 
+/**
+ * 画面の「API Log」に出す通信記録。表示用の作り物ではなく、api.ts の request が
+ * 実際の fetch の前後で記録する。
+ */
 export const apiLog = createStore<ApiLogEntry[]>([]);
 
 export function pushLog(e: Omit<ApiLogEntry, "id">) {

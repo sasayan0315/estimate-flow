@@ -10,9 +10,11 @@ import (
 	"estimateflow/internal/domain"
 )
 
+// ErrNotFound は該当する見積がないこと。
 var ErrNotFound = errors.New("estimate not found")
 
 // Memory は見積のインメモリ保管。再起動または Reset で初期データに戻る。
+// 出し入れのたびに複製するため、呼び出し側が戻り値を書き換えても保管中の値は変わらない。
 type Memory struct {
 	*Catalog
 	mu      sync.RWMutex
@@ -21,6 +23,7 @@ type Memory struct {
 	counter int
 }
 
+// NewMemory は初期データ入りの保管先を作る。
 func NewMemory(now func() time.Time) *Memory {
 	m := &Memory{Catalog: NewCatalog(), now: now}
 	m.Reset()
@@ -36,6 +39,7 @@ func (m *Memory) Reset() int {
 	return len(items)
 }
 
+// List は新しい番号順に全件を返す。
 func (m *Memory) List() []domain.Estimate {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -46,6 +50,7 @@ func (m *Memory) List() []domain.Estimate {
 	return out
 }
 
+// Get は見積1件を返す。なければ ErrNotFound。
 func (m *Memory) Get(id string) (domain.Estimate, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

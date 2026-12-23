@@ -119,7 +119,9 @@ test("AIの処理中に手で直した単価は上書きしない", async ({ pag
 
 test("根拠バッジ：PDF資料の読取位置を開き、要確認を確認済みにする", async ({ page }) => {
   await open(page);
-  await row(page, "L05").getByRole("button", { name: /要確認/ }).click();
+  await row(page, "L05")
+    .getByRole("button", { name: /要確認/ })
+    .click();
   const ev = page.getByTestId("evidence");
   await expect(ev).toContainText("幅が一致しません");
   await expect(ev).toContainText("サンプル資料_オフィス什器.pdf");
@@ -162,7 +164,9 @@ test("取引先の検索選択と日付のクイック選択", async ({ page }) 
   await page.getByRole("button", { name: "有効期限" }).click();
   await expect(page.getByRole("grid")).toBeVisible();
   await page.getByRole("button", { name: /^翌月末/ }).click();
-  const [issue, valid] = await Promise.all(["見積日", "有効期限"].map((n) => page.getByRole("button", { name: n }).innerText()));
+  const [issue, valid] = await Promise.all(
+    ["見積日", "有効期限"].map((n) => page.getByRole("button", { name: n }).innerText()),
+  );
   const d = new Date(issue);
   const end = new Date(d.getFullYear(), d.getMonth() + 2, 0);
   expect(new Date(valid).getTime()).toBe(end.getTime());
@@ -227,8 +231,31 @@ test("承認申請：未保存の変更を保存してから申請する", async
 test("版の競合：ほかで更新された見積は上書きしない", async ({ page, request }) => {
   await open(page);
   const e = await (await request.get(`/api${MAIN}`)).json();
-  const lines = e.lines.map(({ id, category, name, spec, quantity, unit, unitCost, unitPrice, source }: Record<string, unknown>) => ({ id, category, name, spec, quantity, unit, unitCost, unitPrice, source }));
-  const other = await request.put(`/api${MAIN}`, { data: { version: e.version, title: "別の人の変更", customerId: e.customerId, assigneeId: e.assigneeId, status: e.status, issueDate: e.issueDate, validUntil: e.validUntil, lines } });
+  const lines = e.lines.map(
+    ({ id, category, name, spec, quantity, unit, unitCost, unitPrice, source }: Record<string, unknown>) => ({
+      id,
+      category,
+      name,
+      spec,
+      quantity,
+      unit,
+      unitCost,
+      unitPrice,
+      source,
+    }),
+  );
+  const other = await request.put(`/api${MAIN}`, {
+    data: {
+      version: e.version,
+      title: "別の人の変更",
+      customerId: e.customerId,
+      assigneeId: e.assigneeId,
+      status: e.status,
+      issueDate: e.issueDate,
+      validUntil: e.validUntil,
+      lines,
+    },
+  });
   expect(other.ok()).toBeTruthy();
   await cell(page, "L01", "quantity").fill("5");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -315,7 +342,16 @@ test("デモ初期化：保存した変更を12案件の初期状態へ戻す", 
 });
 
 test("デモ初期化：新規作成した見積の画面からは一覧へ移る", async ({ page, request }) => {
-  const created = await request.post("/api/estimates", { data: { title: "消える見積", customerId: "C001", assigneeId: "U01", kind: "office", issueDate: "2026-04-01", validUntil: "2026-04-30" } });
+  const created = await request.post("/api/estimates", {
+    data: {
+      title: "消える見積",
+      customerId: "C001",
+      assigneeId: "U01",
+      kind: "office",
+      issueDate: "2026-04-01",
+      validUntil: "2026-04-30",
+    },
+  });
   await page.goto(`/estimates/${(await created.json()).id}`);
   await page.getByLabel("案件名").fill("未保存の変更");
   await page.getByRole("button", { name: "デモ初期化" }).click();
@@ -367,7 +403,10 @@ test("大画面では1440pxで中央に収まる", async ({ page }) => {
   for (const path of ["/estimates", MAIN]) {
     await page.goto(path);
     await expect(page.locator("tbody tr").first()).toBeVisible();
-    for (const box of [await page.locator("header > div").boundingBox(), await page.locator("main .page").last().boundingBox()]) {
+    for (const box of [
+      await page.locator("header > div").boundingBox(),
+      await page.locator("main .page").last().boundingBox(),
+    ]) {
       expect(box).toMatchObject({ x: 240, width: 1440 });
     }
   }
@@ -382,7 +421,10 @@ test("表示密度は再読み込み後も保たれる", async ({ page }) => {
 });
 
 test("Goサーバーへ CORS で直接アクセスできる", async ({ request }) => {
-  const res = await request.fetch("http://127.0.0.1:8797/api/estimates/EST-2026-0418", { method: "OPTIONS", headers: { Origin: "http://localhost:3000", "Access-Control-Request-Method": "PUT" } });
+  const res = await request.fetch("http://127.0.0.1:8797/api/estimates/EST-2026-0418", {
+    method: "OPTIONS",
+    headers: { Origin: "http://localhost:3000", "Access-Control-Request-Method": "PUT" },
+  });
   expect(res.status()).toBe(204);
   expect(res.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
 });
@@ -402,7 +444,8 @@ for (const width of [390, 768, 1024, 1280, 1920]) {
           if (root.scrollWidth > root.clientWidth) out.push("scroll-root");
           for (const sel of ["header", "main > div", ".page", ".panel", '[data-testid="lines"]']) {
             document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
-              if (el.getBoundingClientRect().right > innerWidth + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
+              if (el.getBoundingClientRect().right > innerWidth + 0.5 || el.scrollWidth > el.clientWidth + 1)
+                out.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
             });
           }
           return out;

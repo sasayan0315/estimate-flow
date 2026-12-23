@@ -39,16 +39,45 @@ export function WelcomeCard() {
   useEffect(() => visible.set(isFirstVisit()), []);
   if (!show) return null;
   return (
-    <section aria-label="はじめての方へ" className="relative mx-(--gut) mt-(--gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--r-card) border border-[#9cc3ee] bg-accent py-2.5 pr-11 pl-4 duration-200 fade-in">
+    <section
+      aria-label="はじめての方へ"
+      className="relative mx-(--gut) mt-(--gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--r-card) border border-[#9cc3ee] bg-accent py-2.5 pr-11 pl-4 duration-200 fade-in"
+    >
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-sm font-bold">はじめての方へ</h2>
-        <p className="text-(length:--t-m) text-slate-700">PDF資料と過去案件から、AIが見積を下書きするデモです。データはすべて架空なので、自由に触れます。</p>
+        <p className="text-(length:--t-m) text-slate-700">
+          PDF資料と過去案件から、AIが見積を下書きするデモです。データはすべて架空なので、自由に触れます。
+        </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => { dismiss(); startTour(router.push); }}><Compass />30秒ガイドで体験する（おすすめ）</Button>
-        <Button variant="outline" onClick={() => { dismiss(); newEstimateStore.set(true); }}><Plus />新規見積を作ってみる</Button>
+        <Button
+          onClick={() => {
+            dismiss();
+            startTour(router.push);
+          }}
+        >
+          <Compass />
+          30秒ガイドで体験する（おすすめ）
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => {
+            dismiss();
+            newEstimateStore.set(true);
+          }}
+        >
+          <Plus />
+          新規見積を作ってみる
+        </Button>
       </div>
-      <button type="button" onClick={dismiss} aria-label="案内を閉じる" className="absolute top-2 right-2 grid size-7 place-items-center rounded text-slate-600 hover:bg-[#cfe3f8] hover:text-slate-900"><X className="size-4" /></button>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="案内を閉じる"
+        className="absolute top-2 right-2 grid size-7 place-items-center rounded text-slate-600 hover:bg-[#cfe3f8] hover:text-slate-900"
+      >
+        <X className="size-4" />
+      </button>
     </section>
   );
 }

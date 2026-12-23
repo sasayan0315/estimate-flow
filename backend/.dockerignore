@@ -1,0 +1,6 @@
+# 必要なものだけを送る
+*
+!go.mod
+!cmd
+!internal
+**/*_test.go

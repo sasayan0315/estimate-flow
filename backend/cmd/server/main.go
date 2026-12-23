@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -26,15 +25,19 @@ func main() {
 	}
 }
 
+// run は起動し、停止シグナルを受けたら処理中のリクエストを終えてから止まる。
 func run(log *slog.Logger) error {
-	addr := env("ADDR", "127.0.0.1:8787")
-	origins := strings.Split(env("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"), ",")
+	cfg, err := loadConfig(os.Getenv)
+	if err != nil {
+		return err
+	}
+	// 実行環境のタイムゾーンに左右されず、日本の日付で採番・記録する。
 	jst := time.FixedZone("JST", 9*60*60)
 	now := func() time.Time { return time.Now().In(jst) }
 
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           handler.New(service.New(store.NewMemory(now), now), log, origins),
+		Addr:              cfg.addr,
+		Handler:           handler.New(service.New(store.NewMemory(now), now), log, cfg.origins),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -45,7 +48,7 @@ func run(log *slog.Logger) error {
 	defer stop()
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
-	log.Info("listening", "url", "http://"+addr)
+	log.Info("listening", "addr", cfg.addr)
 
 	select {
 	case err := <-failed:
@@ -58,11 +61,4 @@ func run(log *slog.Logger) error {
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
-}
-
-func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }

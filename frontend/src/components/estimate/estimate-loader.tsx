@@ -35,16 +35,38 @@ function Load({ id }: { id: string }) {
   if (error) {
     return (
       <div className="panel mx-auto mt-16 w-[min(440px,calc(100%-24px))] p-6 text-center">
-        <p className="font-semibold">{error.status === 404 ? `見積 ${id} は見つかりません` : "見積を読み込めませんでした"}</p>
-        <p className="mt-1 text-muted-foreground">{error.status === 404 ? "デモ初期化で消えた可能性があります。" : error.message}</p>
+        <p className="font-semibold">
+          {error.status === 404 ? `見積 ${id} は見つかりません` : "見積を読み込めませんでした"}
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          {error.status === 404 ? "デモ初期化で消えた可能性があります。" : error.message}
+        </p>
         <div className="mt-4 flex justify-center gap-2">
-          <Button variant="outline" asChild><Link href="/estimates">見積一覧へ</Link></Button>
-          {error.status === 404 ? <Button asChild><Link href={`/estimates/${SAMPLE_ID}`}>サンプル案件を開く</Link></Button> : <Button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>再読み込み</Button>}
+          <Button variant="outline" asChild>
+            <Link href="/estimates">見積一覧へ</Link>
+          </Button>
+          {error.status === 404 ? (
+            <Button asChild>
+              <Link href={`/estimates/${SAMPLE_ID}`}>サンプル案件を開く</Link>
+            </Button>
+          ) : (
+            <Button
+              onClick={() => {
+                setError(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              再読み込み
+            </Button>
+          )}
         </div>
       </div>
     );
   }
   return (
-    <p role="status" className="flex h-60 items-center justify-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />読み込んでいます</p>
+    <p role="status" className="flex h-60 items-center justify-center gap-2 text-muted-foreground">
+      <Loader2 className="size-4 animate-spin" />
+      読み込んでいます
+    </p>
   );
 }

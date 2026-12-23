@@ -16,6 +16,7 @@ import (
 // AIAction はAIへの依頼の種類。
 type AIAction string
 
+// 画面から指定できる動作。
 const (
 	ActionExtractPDF    AIAction = "extract_pdf"
 	ActionProposePrices AIAction = "propose_prices"
@@ -75,6 +76,7 @@ type AIResult struct {
 }
 
 const (
+	// 受け付ける目標粗利率の範囲。売価は原価÷(1−粗利率)なので、100%に近いと単価が跳ね上がる。
 	minTarget = 0.05
 	maxTarget = 0.60
 	// 過去平均をこの割合より下回る単価だけを引き上げ対象にする。
@@ -82,6 +84,7 @@ const (
 )
 
 // Suggest は決定論的なAIデモ。同じ入力には必ず同じ提案を返す。
+// 提案を返すだけで保存はしない。採用するかどうかは、根拠を見た人が決める。
 func (s *Service) Suggest(id string, in AIInput) (AIResult, error) {
 	e, err := s.Get(id)
 	if err != nil {
@@ -165,6 +168,7 @@ func containsAny(s string, words ...string) bool {
 }
 
 // interpret は自由入力をキーワードで動作に振り分ける。
+// 「粗利率を確認して」のように語が重なるため、粗利 → 諸経費 → 単価 → 確認 → 資料の順に調べる。
 func interpret(prompt string) (AIAction, *float64) {
 	p := normalize(prompt)
 	if containsAny(p, "粗利", "利益") {
@@ -192,6 +196,7 @@ func interpret(prompt string) (AIAction, *float64) {
 	return actionUnsupported, nil
 }
 
+// extract はPDF資料の品目のうち、まだ明細にないものを追加する。
 func (s *Service) extract(e *domain.Estimate, r *AIResult) {
 	// 明細が空ならPDF資料の全品目を、あれば未計上の品目だけを拾う。
 	empty := len(e.Lines) == 0
@@ -205,6 +210,7 @@ func (s *Service) extract(e *domain.Estimate, r *AIResult) {
 	r.Message = fmt.Sprintf("「%s」から未計上の%d行を読み取り、明細に追加しました。", e.SpecDocument, n)
 }
 
+// quoteFees は最も似た過去案件から諸経費を引用する。
 func (s *Service) quoteFees(e *domain.Estimate, r *AIResult) {
 	c := e.SimilarCases[0]
 	n := s.addItems(e, r, func(it store.Item) bool { return it.Origin == store.OriginFee }, "「"+c.Title+"」の")
@@ -215,6 +221,7 @@ func (s *Service) quoteFees(e *domain.Estimate, r *AIResult) {
 	r.Message = fmt.Sprintf("類似度%d%%の「%s」から%d行を引用しました。条件が違う場合は金額を見直してください。", c.Similarity, c.Title, n)
 }
 
+// addItems は条件に合う品目を分類ごとの末尾へ加え、加えた行数を返す。計上済みの品目は飛ばす。
 func (s *Service) addItems(e *domain.Estimate, r *AIResult, want func(store.Item) bool, notePrefix string) int {
 	t, ok := s.repo.Template(e.Kind)
 	if !ok {
@@ -240,6 +247,8 @@ func (s *Service) addItems(e *domain.Estimate, r *AIResult, want func(store.Item
 	return n
 }
 
+// proposePrices は過去平均より安すぎる単価を平均まで引き上げる。
+// 過去最高を超えている行は下げない。値上げには事情があり得るため、人に知らせるだけにする。
 func proposePrices(e *domain.Estimate, r *AIResult) {
 	over := 0
 	for i := range e.Lines {
@@ -331,6 +340,7 @@ func raisedPrice(l domain.Line, floor float64) int64 {
 	return max(cur, int64(math.Ceil(x/step)*step))
 }
 
+// listLowMargin は粗利率の低い3行を挙げる。
 func listLowMargin(e *domain.Estimate, r *AIResult) {
 	lines := slices.DeleteFunc(slices.Clone(e.Lines), func(l domain.Line) bool { return l.Margin == nil })
 	if len(lines) == 0 {
@@ -348,6 +358,7 @@ func listLowMargin(e *domain.Estimate, r *AIResult) {
 	r.Message = msg
 }
 
+// listChecks は人の確認が必要な行を挙げる。
 func listChecks(e *domain.Estimate, r *AIResult) {
 	for _, l := range e.Lines {
 		if l.Source.Kind == domain.SourceCheck {

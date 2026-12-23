@@ -1,5 +1,15 @@
 import { pushLog } from "@/lib/api-log";
-import type { AIAction, AIResult, Estimate, EstimateList, FieldError, Line, Masters, Status, Violation } from "@/lib/types";
+import type {
+  AIAction,
+  AIResult,
+  Estimate,
+  EstimateList,
+  FieldError,
+  Line,
+  Masters,
+  Status,
+  Violation,
+} from "@/lib/types";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
@@ -49,7 +59,9 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   record(res.status, json ?? text.slice(0, 500), dur ? Number(dur[1]) : null);
 
   if (!res.ok || json === null) {
-    const err = (json as { error?: { code: string; message: string; fields?: FieldError[]; violations?: Violation[] } } | null)?.error;
+    const err = (
+      json as { error?: { code: string; message: string; fields?: FieldError[]; violations?: Violation[] } } | null
+    )?.error;
     throw err
       ? new ApiError(res.status, err.code, err.message, err.fields, err.violations)
       : new ApiError(res.status, "network", "APIに接続できません。Goサーバーが起動しているか確認してください");
@@ -77,7 +89,7 @@ export interface NewEstimate {
 }
 
 /** 計算項目（金額・粗利・過去単価）は送らない。サーバーが計算する。 */
-export function toLinePayload(l: Line) {
+function toLinePayload(l: Line) {
   return {
     id: l.id,
     catalogKey: l.catalogKey ?? "",
@@ -116,10 +128,12 @@ export const api = {
   },
   get: (id: string, signal?: AbortSignal) => request<Estimate>("GET", at(id), undefined, signal),
   create: (input: NewEstimate) => request<Estimate>("POST", "/api/estimates", input),
-  save: (id: string, version: number, draft: EstimateDraft) => request<Estimate>("PUT", at(id), { version, ...toPayload(draft) }),
+  save: (id: string, version: number, draft: EstimateDraft) =>
+    request<Estimate>("PUT", at(id), { version, ...toPayload(draft) }),
   suggest: (id: string, input: { action: AIAction; targetMargin?: number; prompt?: string; lines: Line[] }) =>
     request<AIResult>("POST", `${at(id)}/ai-suggest`, { ...input, lines: input.lines.map(toLinePayload) }),
-  submit: (id: string, version: number, exceptionReason: string) => request<Estimate>("POST", `${at(id)}/submit`, { version, exceptionReason }),
+  submit: (id: string, version: number, exceptionReason: string) =>
+    request<Estimate>("POST", `${at(id)}/submit`, { version, exceptionReason }),
   withdraw: (id: string) => request<Estimate>("POST", `${at(id)}/withdraw`),
   reset: () => request<{ restored: number; ids: string[] }>("POST", "/api/demo/reset"),
 };

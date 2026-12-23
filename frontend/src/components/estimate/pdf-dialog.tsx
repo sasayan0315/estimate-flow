@@ -9,7 +9,17 @@ import { yen } from "@/lib/format";
 import type { Line } from "@/lib/types";
 
 /** 顧客に渡す見積書。原価・粗利・根拠は載せない。 */
-export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil, categories, lines, onClose }: {
+export function PdfDialog({
+  id,
+  title,
+  customer,
+  assignee,
+  issueDate,
+  validUntil,
+  categories,
+  lines,
+  onClose,
+}: {
   id: string;
   title: string;
   customer: string;
@@ -28,7 +38,10 @@ export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil
         <div className="no-print flex h-12 flex-none items-center gap-3 border-b bg-card pr-12 pl-4">
           <DialogTitle>PDFプレビュー</DialogTitle>
           <DialogDescription className="sr-only">顧客に提出する見積書の仕上がり</DialogDescription>
-          <Button variant="outline" size="sm" className="ml-auto" onClick={() => window.print()}><Printer />印刷・PDF保存</Button>
+          <Button variant="outline" size="sm" className="ml-auto" onClick={() => window.print()}>
+            <Printer />
+            印刷・PDF保存
+          </Button>
         </div>
         <div className="sheet-scroll min-h-0 overflow-y-auto">
           <article className="sheet m-3 border border-slate-300 bg-white px-4 py-6 text-[12px] leading-relaxed text-slate-900 shadow-md sm:m-5 sm:px-10 sm:py-9">
@@ -46,11 +59,18 @@ export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil
                 <p>担当：{assignee}</p>
               </div>
             </div>
-            <div className="my-4 flex items-baseline justify-between border border-slate-900 px-3.5 py-1.5 text-[13px]"><span>御見積金額（税込）</span><b className="text-lg">¥{yen(t.total)}</b></div>
+            <div className="my-4 flex items-baseline justify-between border border-slate-900 px-3.5 py-1.5 text-[13px]">
+              <span>御見積金額（税込）</span>
+              <b className="text-lg">¥{yen(t.total)}</b>
+            </div>
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-y border-slate-900 [&>th]:px-1.5 [&>th]:py-1 [&>th]:font-semibold">
-                  <th className="text-left">品名・詳細</th><th className="text-right">数量</th><th>単位</th><th className="text-right">単価</th><th className="text-right">金額</th>
+                  <th className="text-left">品名・詳細</th>
+                  <th className="text-right">数量</th>
+                  <th>単位</th>
+                  <th className="text-right">単価</th>
+                  <th className="text-right">金額</th>
                 </tr>
               </thead>
               {categories.map((name, c) => {
@@ -58,11 +78,20 @@ export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil
                 if (!rows.length) return null;
                 return (
                   <tbody key={name}>
-                    <tr className="bg-slate-50 font-semibold"><td colSpan={4} className={cell}>{c + 1}. {name}</td><td className={`${cell} text-right`}>{yen(sum(rows).subtotal)}</td></tr>
+                    <tr className="bg-slate-50 font-semibold">
+                      <td colSpan={4} className={cell}>
+                        {c + 1}. {name}
+                      </td>
+                      <td className={`${cell} text-right`}>{yen(sum(rows).subtotal)}</td>
+                    </tr>
                     {rows.map((l) => (
                       <tr key={l.id} className="break-inside-avoid">
-                        <td className={cell}>{l.name}　<span className="text-slate-500">{l.spec}</span></td>
-                        <td className={`${cell} text-right whitespace-nowrap`}>{(l.quantity ?? 0).toLocaleString("ja-JP")}</td>
+                        <td className={cell}>
+                          {l.name}　<span className="text-slate-500">{l.spec}</span>
+                        </td>
+                        <td className={`${cell} text-right whitespace-nowrap`}>
+                          {(l.quantity ?? 0).toLocaleString("ja-JP")}
+                        </td>
                         <td className={`${cell} text-center whitespace-nowrap`}>{l.unit}</td>
                         <td className={`${cell} text-right whitespace-nowrap`}>{yen(l.unitPrice ?? 0)}</td>
                         <td className={`${cell} text-right whitespace-nowrap`}>{yen(amountOf(l))}</td>
@@ -72,9 +101,18 @@ export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil
                 );
               })}
               <tbody className="[&_td]:px-1.5 [&_td]:py-1 [&_td]:text-right">
-                <tr><td colSpan={4}>小計（税抜）</td><td>{yen(t.subtotal)}</td></tr>
-                <tr><td colSpan={4}>消費税（10%）</td><td>{yen(t.tax)}</td></tr>
-                <tr className="border-t border-slate-900 font-semibold"><td colSpan={4}>合計（税込）</td><td>{yen(t.total)}</td></tr>
+                <tr>
+                  <td colSpan={4}>小計（税抜）</td>
+                  <td>{yen(t.subtotal)}</td>
+                </tr>
+                <tr>
+                  <td colSpan={4}>消費税（10%）</td>
+                  <td>{yen(t.tax)}</td>
+                </tr>
+                <tr className="border-t border-slate-900 font-semibold">
+                  <td colSpan={4}>合計（税込）</td>
+                  <td>{yen(t.total)}</td>
+                </tr>
               </tbody>
             </table>
           </article>

@@ -234,6 +234,7 @@ type Catalog struct {
 	items     map[string]Item
 }
 
+// NewCatalog は架空データからカタログを組み立てる。
 func NewCatalog() *Catalog {
 	c := &Catalog{templates: buildTemplates(), items: map[string]Item{}}
 	for _, t := range c.templates {
@@ -244,8 +245,10 @@ func NewCatalog() *Catalog {
 	return c
 }
 
+// Item は参照キーに対応する品目を返す。
 func (c *Catalog) Item(key string) (Item, bool) { it, ok := c.items[key]; return it, ok }
 
+// Template は案件種別のひな形を返す。
 func (c *Catalog) Template(kind string) (Template, bool) {
 	for _, t := range c.templates {
 		if t.ID == kind {
@@ -255,6 +258,7 @@ func (c *Catalog) Template(kind string) (Template, bool) {
 	return Template{}, false
 }
 
+// Customer は取引先を返す。
 func (c *Catalog) Customer(id string) (domain.Customer, bool) {
 	for _, v := range customers {
 		if v.ID == id {
@@ -264,6 +268,7 @@ func (c *Catalog) Customer(id string) (domain.Customer, bool) {
 	return domain.Customer{}, false
 }
 
+// Assignee は担当者を返す。
 func (c *Catalog) Assignee(id string) (domain.Assignee, bool) {
 	for _, v := range assignees {
 		if v.ID == id {

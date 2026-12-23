@@ -33,6 +33,7 @@ func (w *timedWriter) Write(b []byte) (int, error) {
 
 func (w *timedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// timing は処理時間を Server-Timing とログに残す。画面の API Log が往復時間との差を示すのに使う。
 func timing(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tw := &timedWriter{ResponseWriter: w, start: time.Now()}
@@ -65,6 +66,7 @@ func cors(origins []string, next http.Handler) http.Handler {
 	})
 }
 
+// recoverer は panic を500のJSONに変える。詳細はログにだけ残し、利用者には見せない。
 func recoverer(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -96,6 +98,7 @@ func jsonFallback(mux *http.ServeMux) http.Handler {
 	})
 }
 
+// discard は標準の ServeMux が返す404/405を調べるための、本文を捨てる ResponseWriter。
 type discard struct {
 	header http.Header
 	status int
