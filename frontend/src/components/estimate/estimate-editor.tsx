@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileText, RotateCcw, Save, Send, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +10,7 @@ import { StatusBadge } from "@/components/estimate/badges";
 import { ErrorBanner, jumpToField } from "@/components/estimate/error-banner";
 import { KpiBar } from "@/components/estimate/kpi-bar";
 import { LinesTable, type Flash } from "@/components/estimate/lines-table";
+import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
 import { PdfDialog } from "@/components/estimate/pdf-dialog";
 import { SubmitDialog } from "@/components/estimate/submit-dialog";
 import { CellTip } from "@/components/form/cell-tip";
@@ -16,7 +19,7 @@ import { DatePicker } from "@/components/form/date-picker";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, ApiError, toPayload, withMinDuration, type EstimateDraft } from "@/lib/api";
-import { dirtyStore, editorStore, resetStore } from "@/lib/app-state";
+import { dirtyStore, editorStore, guardedMove, resetStore } from "@/lib/app-state";
 import { showDateTime } from "@/lib/dates";
 import {
   approvalViolations, blankLine, insertLine, isLocked, moveLine, productLine, revertChanges, STATUS_LABEL, sum, validateHeader, validateLine,
@@ -27,7 +30,7 @@ import type { AIChange, Estimate, FieldError, Line, Status, Violation } from "@/
 
 const FLASH_MS = 2800;
 const PHASES: Record<string, [string, string]> = {
-  extract_pdf: ["仕様書を読み取っています", "明細と照合しています"],
+  extract_pdf: ["PDF資料を読み取っています", "品目と数量を明細に当てはめています"],
   adjust_margin: ["明細ごとの粗利率を確認しています", "売価単価を計算しています"],
   propose_prices: ["過去案件を検索しています", "単価を比較しています"],
   free_text: ["指示を読み取っています", "明細を確認しています"],
@@ -39,13 +42,13 @@ const toDraft = (e: Estimate): EstimateDraft => ({
 const fingerprint = (d: EstimateDraft) => JSON.stringify(toPayload(d));
 
 function greeting(e: Estimate): ChatMessage {
-  if (!e.lines.length) return { id: 0, role: "ai", text: "明細はまだありません。「仕様書PDFから拾い出し」を押すと、仕様書の品目を明細に追加します。" };
+  if (!e.lines.length) return { id: 0, role: "ai", text: "明細はまだありません。上の「サンプルPDF資料を読み込んで見積作成」を押すと、資料の品目を明細に入れます。" };
   const checks = e.lines.filter((l) => l.source.kind === "check");
   const ai = e.lines.some((l) => l.source.kind !== "manual");
   const { margin } = e.totals;
   const text = ai
-    ? `仕様書と過去案件をもとに、明細${e.lines.length}行を下書きしました。${checks.length ? `確認が必要な行が${checks.length}件あります。` : ""}`
-    : "仕様書の解析が終わりました。下の指示から明細を追加できます。";
+    ? `この見積には、下書き済みの明細が${e.lines.length}行あります。${checks.length ? `確認が必要な行が${checks.length}件あります。` : ""}`
+    : `この見積には、手入力の明細が${e.lines.length}行あります。PDF資料を読み込むと、足りない品目を追加できます。`;
   const gap = margin !== null && margin < 0.3 && !isLocked(e.status) ? `粗利率は${pct(margin)}で、目標の30%まであと${((0.3 - margin) * 100).toFixed(1)}ptです。` : "";
   return {
     id: 0, role: "ai", text: text + gap,
@@ -55,6 +58,7 @@ function greeting(e: Estimate): ChatMessage {
 
 export function EstimateEditor({ initial }: { initial: Estimate }) {
   const masters = useMasters();
+  const router = useRouter();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(() => toDraft(initial));
   const [showErrors, setShowErrors] = useState(false);
@@ -135,7 +139,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
     },
   }), [editLines, highlight, undoToast, initial.categories.length]);
 
-  function addLine(category: number, choice: { productId: string } | { name: string }) {
+  function addLine(category: number, choice: LineChoice) {
     const p = "productId" in choice ? masters?.products.find((x) => x.id === choice.productId) : undefined;
     const line = p ? productLine(p, category, saved.scale) : blankLine(category, "name" in choice ? choice.name : "");
     editLines((ls) => insertLine(ls, line));
@@ -163,7 +167,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
     const id = messageId.current++;
     try {
       const res = await withMinDuration(
-        api.suggest(saved.id, { action: r.action, targetMargin: r.targetMargin, prompt: r.prompt, lines: latest.current.draft.lines }), 1100);
+        api.suggest(saved.id, { action: r.action, targetMargin: r.targetMargin, prompt: r.prompt, lines: latest.current.draft.lines }), r.action === "extract_pdf" ? 1600 : 1100);
       // 待っている間の手入力を上書きしないよう、結果を丸ごと入れずに差分だけ反映する。
       let cur = latest.current.draft.lines;
       const applied: AIChange[] = [];
@@ -315,7 +319,7 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
       locked,
       save: () => handlers.current.save(),
       showChat: () => setTab("chat"),
-      extract: () => void handlers.current.runAI({ action: "extract_pdf", label: "仕様書PDFから拾い出し" }),
+      extract: () => void handlers.current.runAI({ action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" }),
       adjustMargin: () => void handlers.current.runAI({ action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3 }),
       openEvidence: () => {
         const ls = latest.current.draft.lines;
@@ -356,113 +360,137 @@ export function EstimateEditor({ initial }: { initial: Estimate }) {
 
   return (
     <main className="flex flex-col pb-(--gut) lg:h-full lg:min-h-[640px] lg:in-data-[density=relaxed]:min-h-[900px]">
-      <div className="flex-none border-b bg-card px-(--gut) py-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <CellTip message={headerError("title")} className="block min-w-0 flex-1 basis-60">
-            <input
-              value={draft.title}
-              onChange={(e) => setField("title", e.target.value)}
-              disabled={locked}
-              title={draft.title}
-              aria-label="案件名"
-              aria-invalid={!!headerError("title") || undefined}
-              data-cell=":title"
-              placeholder="案件名を入力"
-              className="h-8 w-full min-w-0 rounded border border-transparent bg-transparent px-1.5 text-(length:--t-h) font-semibold text-ellipsis transition hover:not-disabled:border-input focus:border-primary focus:bg-white focus:ring-3 focus:ring-primary/20 focus:outline-none aria-invalid:border-destructive aria-invalid:bg-red-50"
-            />
-          </CellTip>
-          <div className="flex flex-none items-center gap-2 max-sm:w-full">
-            <Button variant="outline" data-tour="pdf" onClick={() => setDialog("pdf")} className="max-sm:flex-1"><FileText />PDFプレビュー</Button>
-            {saved.status !== "submitted" && !locked && (
-              <Button variant="outline" onClick={save} loading={saving} disabled={!dirty} className="max-sm:flex-1">{!saving && <Save />}{saving ? "保存中" : "保存"}</Button>
-            )}
-            {saved.status === "pending" ? (
-              <Button variant="outline" onClick={withdraw} loading={withdrawing} className="max-sm:flex-1">{!withdrawing && <RotateCcw />}申請を取り下げ</Button>
-            ) : (
-              <Button onClick={openSubmit} disabled={locked || saving} className="max-sm:flex-1"><Send />{locked ? STATUS_LABEL[saved.status] : "承認申請"}</Button>
-            )}
+      <div className="flex-none border-b bg-card">
+        <div className="page px-(--gut) pt-1.5 pb-2">
+          <nav aria-label="パンくず" className="flex items-center gap-1.5 pl-1.5 text-(length:--t-b)">
+            <Link
+              href="/estimates"
+              prefetch={false}
+              onNavigate={(e) => {
+                if (!dirtyStore.get()) return;
+                e.preventDefault();
+                guardedMove(() => router.push("/estimates"));
+              }}
+              className="text-primary hover:underline"
+            >
+              見積一覧
+            </Link>
+            <span aria-hidden="true" className="text-slate-400">/</span>
+            <span aria-current="page" className="font-semibold">{saved.id}</span>
+          </nav>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <CellTip message={headerError("title")} className="block min-w-0 flex-1 basis-60">
+              <input
+                value={draft.title}
+                onChange={(e) => setField("title", e.target.value)}
+                disabled={locked}
+                title={draft.title}
+                aria-label="案件名"
+                aria-invalid={!!headerError("title") || undefined}
+                data-cell=":title"
+                placeholder="案件名を入力"
+                className="h-8 w-full min-w-0 rounded border border-transparent bg-transparent px-1.5 text-(length:--t-h) font-semibold text-ellipsis transition hover:not-disabled:border-input focus:border-primary focus:bg-white focus:ring-3 focus:ring-primary/20 focus:outline-none aria-invalid:border-destructive aria-invalid:bg-red-50"
+              />
+            </CellTip>
+            <div className="flex flex-none items-center gap-2 max-sm:w-full">
+              <Button variant="outline" data-tour="pdf" onClick={() => setDialog("pdf")} className="max-sm:flex-1"><FileText />PDFプレビュー</Button>
+              {saved.status !== "submitted" && !locked && (
+                <Button variant="outline" onClick={save} loading={saving} disabled={!dirty} className="max-sm:flex-1">{!saving && <Save />}{saving ? "保存中" : "保存"}</Button>
+              )}
+              {saved.status === "pending" ? (
+                <Button variant="outline" onClick={withdraw} loading={withdrawing} className="max-sm:flex-1">{!withdrawing && <RotateCcw />}申請を取り下げ</Button>
+              ) : (
+                <Button onClick={openSubmit} disabled={locked || saving} className="max-sm:flex-1"><Send />{locked ? STATUS_LABEL[saved.status] : "承認申請"}</Button>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-1.5 text-(length:--t-b)">
-          <span className="font-medium">{saved.id}</span>
-          {locked ? (
-            <StatusBadge status={saved.status} />
-          ) : (
-            <Select value={draft.status} onValueChange={(v) => setField("status", v as Status)}>
-              <SelectTrigger asUnstyled aria-label="ステータス" className="inline-flex items-center gap-1 rounded-full pr-1 hover:bg-slate-100"><StatusBadge status={draft.status} /></SelectTrigger>
-              <SelectContent position="popper" className="min-w-52">
-                {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
-                  <SelectItem key={s} value={s} disabled={isLocked(s)}>{STATUS_LABEL[s]}{s === "pending" && "（承認申請で変わります）"}{s === "submitted" && "（承認後に変わります）"}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-1.5 text-(length:--t-b)">
+            {locked ? (
+              <StatusBadge status={saved.status} />
+            ) : (
+              <Select value={draft.status} onValueChange={(v) => setField("status", v as Status)}>
+                <SelectTrigger asUnstyled aria-label="ステータス" className="inline-flex items-center gap-1 rounded-full pr-1 hover:bg-slate-100"><StatusBadge status={draft.status} /></SelectTrigger>
+                <SelectContent position="popper" className="min-w-52">
+                  {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
+                    <SelectItem key={s} value={s} disabled={isLocked(s)}>{STATUS_LABEL[s]}{s === "pending" && "（承認申請で変わります）"}{s === "submitted" && "（承認後に変わります）"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Labeled label="取引先">
+              <CellTip message={headerError("customerId")}>
+                <Combobox value={draft.customerId} options={customerOptions} onChange={(v) => setField("customerId", v)} disabled={locked} placeholder="取引先を選択" searchPlaceholder="会社名・よみがなで検索" className="w-52" aria-label="取引先" aria-invalid={!!headerError("customerId")} data-cell=":customerId" />
+              </CellTip>
+            </Labeled>
+            <Labeled label="担当">
+              <Select value={draft.assigneeId} onValueChange={(v) => setField("assigneeId", v)} disabled={locked}>
+                <SelectTrigger asUnstyled className="field w-28 justify-between" aria-label="担当者" data-cell=":assigneeId"><SelectValue placeholder="選択" /></SelectTrigger>
+                <SelectContent position="popper">{assignees.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </Labeled>
+            <Labeled label="見積日">
+              <CellTip message={headerError("issueDate")}>
+                <DatePicker value={draft.issueDate} onChange={(v) => setField("issueDate", v)} disabled={locked} aria-label="見積日" aria-invalid={!!headerError("issueDate")} data-cell=":issueDate" />
+              </CellTip>
+            </Labeled>
+            <Labeled label="有効期限">
+              <CellTip message={headerError("validUntil")}>
+                <DatePicker value={draft.validUntil} base={draft.issueDate} baseLabel="見積日" min={draft.issueDate} onChange={(v) => setField("validUntil", v)} disabled={locked} aria-label="有効期限" aria-invalid={!!headerError("validUntil")} data-cell=":validUntil" />
+              </CellTip>
+            </Labeled>
+            <span className="ml-auto text-(length:--t-s) whitespace-nowrap text-muted-foreground">{dirty ? <span className="font-semibold text-warn">未保存の変更あり</span> : `保存済み ${showDateTime(saved.updatedAt)}`}</span>
+          </div>
+          {locked && saved.exceptionReason && (
+            <p className="mt-1.5 flex items-start gap-1.5 rounded bg-warn-soft px-2 py-1 text-(length:--t-b) text-warn"><ShieldAlert className="mt-0.5 size-3.5 flex-none" /><span><b>例外承認の理由：</b>{saved.exceptionReason}</span></p>
           )}
-          <Labeled label="取引先">
-            <CellTip message={headerError("customerId")}>
-              <Combobox value={draft.customerId} options={customerOptions} onChange={(v) => setField("customerId", v)} disabled={locked} placeholder="取引先を選択" searchPlaceholder="会社名・よみがなで検索" className="w-52" aria-label="取引先" aria-invalid={!!headerError("customerId")} data-cell=":customerId" />
-            </CellTip>
-          </Labeled>
-          <Labeled label="担当">
-            <Select value={draft.assigneeId} onValueChange={(v) => setField("assigneeId", v)} disabled={locked}>
-              <SelectTrigger asUnstyled className="field w-28 justify-between" aria-label="担当者" data-cell=":assigneeId"><SelectValue placeholder="選択" /></SelectTrigger>
-              <SelectContent position="popper">{assignees.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
-            </Select>
-          </Labeled>
-          <Labeled label="見積日">
-            <CellTip message={headerError("issueDate")}>
-              <DatePicker value={draft.issueDate} onChange={(v) => setField("issueDate", v)} disabled={locked} aria-label="見積日" aria-invalid={!!headerError("issueDate")} data-cell=":issueDate" />
-            </CellTip>
-          </Labeled>
-          <Labeled label="有効期限">
-            <CellTip message={headerError("validUntil")}>
-              <DatePicker value={draft.validUntil} base={draft.issueDate} baseLabel="見積日" min={draft.issueDate} onChange={(v) => setField("validUntil", v)} disabled={locked} aria-label="有効期限" aria-invalid={!!headerError("validUntil")} data-cell=":validUntil" />
-            </CellTip>
-          </Labeled>
-          <span className="ml-auto text-(length:--t-s) whitespace-nowrap text-muted-foreground">{dirty ? <span className="font-semibold text-warn">未保存の変更あり</span> : `保存済み ${showDateTime(saved.updatedAt)}`}</span>
         </div>
-        {locked && saved.exceptionReason && (
-          <p className="mt-1.5 flex items-start gap-1.5 rounded bg-warn-soft px-2 py-1 text-(length:--t-b) text-warn"><ShieldAlert className="mt-0.5 size-3.5 flex-none" /><span><b>例外承認の理由：</b>{saved.exceptionReason}</span></p>
-        )}
       </div>
 
-      {showErrors && errors.length > 0 && <ErrorBanner errors={errors} lines={lines} onClose={() => setShowErrors(false)} />}
-      <KpiBar totals={totals} saved={savedTotals} />
+      <div className="page flex min-h-0 flex-1 flex-col">
+        {showErrors && errors.length > 0 && <ErrorBanner errors={errors} lines={lines} onClose={() => setShowErrors(false)} />}
+        <KpiBar totals={totals} saved={savedTotals} />
 
-      <div className="mt-(--gap) grid min-h-0 flex-1 gap-(--gap) px-(--gut) lg:grid-cols-(--work-cols) lg:grid-rows-[minmax(0,1fr)]">
-        <section aria-label="見積明細" className="panel flex min-h-0 min-w-0 flex-col overflow-hidden">
-          <div className="flex h-(--h-bar) flex-none items-center gap-3 px-(--px) text-(length:--t-b) whitespace-nowrap text-muted-foreground">
-            <b className="text-(length:--t-l) text-foreground">明細</b>
-            <span>{lines.length}行</span>
-            {checkCount > 0 && (
-              <button type="button" onClick={nextCheck} className="rounded border border-[#ddb066] bg-warn-soft px-2 text-(length:--t-s) leading-5 text-warn shadow-btn transition hover:border-warn hover:bg-[#fbe8c4] active:scale-[0.98]">要確認 {checkCount}件を見る</button>
-            )}
-            {!locked && clientErrors.length > 0 && (
-              <button type="button" onClick={() => jumpToField(clientErrors[0])} className="rounded border border-red-300 bg-bad-soft px-2 text-(length:--t-s) leading-5 text-destructive shadow-btn transition hover:border-destructive active:scale-[0.98]">入力エラー {clientErrors.length}件</button>
-            )}
-            {locked ? (
-              <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>
-            ) : (
-              <span className="ml-auto hidden items-center gap-1.5 xl:flex"><i className="h-[13px] w-[22px] rounded-[3px] border border-slate-400 bg-white shadow-[inset_0_1px_2px_rgb(15_23_42/.1)]" />枠のある欄は入力、枠のない数字は自動計算</span>
-            )}
-          </div>
-          <LinesTable
-            lines={lines} categories={saved.categories} kind={saved.kind} masters={masters} errors={lineErrors} locked={locked}
-            selectedId={tab === "evidence" ? selectedId : null} flash={flash} actions={actions} onAdd={addLine}
+        <div className="mt-(--gap) grid min-h-0 flex-1 gap-(--gap) px-(--gut) lg:grid-cols-(--work-cols) lg:grid-rows-[minmax(0,1fr)]">
+          <section aria-label="見積明細" className="panel flex min-h-0 min-w-0 flex-col overflow-hidden">
+            <div className="flex min-h-(--h-bar) flex-none flex-wrap items-center gap-x-3 gap-y-1 px-(--px) py-1 text-(length:--t-b) whitespace-nowrap text-muted-foreground">
+              <b className="text-(length:--t-l) text-foreground">明細</b>
+              <span>{lines.length}行</span>
+              {checkCount > 0 && (
+                <button type="button" onClick={nextCheck} className="rounded border border-[#ddb066] bg-warn-soft px-2 text-(length:--t-s) leading-5 text-warn shadow-btn transition hover:border-warn hover:bg-[#fbe8c4] active:scale-[0.98]">要確認 {checkCount}件を見る</button>
+              )}
+              {!locked && clientErrors.length > 0 && (
+                <button type="button" onClick={() => jumpToField(clientErrors[0])} className="rounded border border-red-300 bg-bad-soft px-2 text-(length:--t-s) leading-5 text-destructive shadow-btn transition hover:border-destructive active:scale-[0.98]">入力エラー {clientErrors.length}件</button>
+              )}
+              {locked ? (
+                <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>
+              ) : (
+                <span className="ml-auto hidden items-center gap-1.5 text-(length:--t-s) xl:flex"><i className="h-[13px] w-[22px] rounded-[3px] border border-slate-400 bg-white shadow-[inset_0_1px_2px_rgb(15_23_42/.1)]" />枠のある欄は入力、枠のない数字は自動計算</span>
+              )}
+              {!locked && (
+                <div className="max-xl:ml-auto">
+                  <ProductPicker look="toolbar" masters={masters} kind={saved.kind} categories={saved.categories} category={lines.at(-1)?.category ?? 0} onPick={addLine} />
+                </div>
+              )}
+            </div>
+            <LinesTable
+              lines={lines} categories={saved.categories} kind={saved.kind} masters={masters} errors={lineErrors} locked={locked}
+              selectedId={tab === "evidence" ? selectedId : null} flash={flash} actions={actions} onAdd={addLine}
+            />
+            <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t-2 bg-muted px-(--px) py-(--py-sec) text-(length:--t-b) text-muted-foreground">
+              <span>小計<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.subtotal)}</span></span>
+              <span>消費税（10%）<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.tax)}</span></span>
+              <span>税込合計<b className="ml-1.5 text-[15px] text-foreground">¥{yen(totals.total)}</b></span>
+            </div>
+          </section>
+
+          <AIPanel
+            estimate={saved} lines={lines} tab={tab} onTab={setTab} messages={messages} busy={aiPhase} locked={locked}
+            selected={lines.find((l) => l.id === selectedId) ?? null}
+            onRequest={runAI} onUndo={undoAI} onConfirm={confirmLine}
+            onEvidence={(id) => (lines.some((l) => l.id === id) ? actions.evidence(id) : toast.error("この明細は削除されています"))}
           />
-          <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t-2 bg-muted px-(--px) py-(--py-sec) text-(length:--t-b) text-muted-foreground">
-            <span>小計<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.subtotal)}</span></span>
-            <span>消費税（10%）<span className="ml-1.5 text-(length:--t-l) text-foreground">{yen(totals.tax)}</span></span>
-            <span>税込合計<b className="ml-1.5 text-[15px] text-foreground">¥{yen(totals.total)}</b></span>
-          </div>
-        </section>
-
-        <AIPanel
-          estimate={saved} lines={lines} tab={tab} onTab={setTab} messages={messages} busy={aiPhase} locked={locked}
-          selected={lines.find((l) => l.id === selectedId) ?? null}
-          onRequest={runAI} onUndo={undoAI} onConfirm={confirmLine}
-          onEvidence={(id) => (lines.some((l) => l.id === id) ? actions.evidence(id) : toast.error("この明細は削除されています"))}
-        />
+        </div>
       </div>
 
       {dialog === "submit" && (

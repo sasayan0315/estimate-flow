@@ -133,7 +133,7 @@ func (s *Service) Suggest(id string, in AIInput) (AIResult, error) {
 	case actionListChecks:
 		listChecks(&e, &r)
 	case actionUnsupported:
-		r.Message = "このデモで対応できるのは、仕様書からの拾い出し、粗利率の調整（5〜60%）、過去案件からの単価提案、諸経費の引用、粗利率の低い行と要確認の一覧です。「粗利率を35%にして」のように入力してください。"
+		r.Message = "このデモで対応できるのは、PDF資料からの明細作成、粗利率の調整（5〜60%）、過去案件からの単価提案、諸経費の引用、粗利率の低い行と要確認の一覧です。「粗利率を35%にして」のように入力してください。"
 	default:
 		return AIResult{}, invalid("action", "invalid", "actionの指定が正しくありません")
 	}
@@ -186,23 +186,23 @@ func interpret(prompt string) (AIAction, *float64) {
 		return ActionProposePrices, nil
 	case containsAny(p, "確認"):
 		return actionListChecks, nil
-	case containsAny(p, "仕様書", "拾い", "抽出", "読み取", "pdf"):
+	case containsAny(p, "仕様", "資料", "拾い", "抽出", "読み取", "pdf"):
 		return ActionExtractPDF, nil
 	}
 	return actionUnsupported, nil
 }
 
 func (s *Service) extract(e *domain.Estimate, r *AIResult) {
-	// 明細が空なら仕様書の全品目を、あれば未計上の品目だけを拾う。
+	// 明細が空ならPDF資料の全品目を、あれば未計上の品目だけを拾う。
 	empty := len(e.Lines) == 0
 	n := s.addItems(e, r, func(it store.Item) bool {
 		return it.Origin == store.OriginSpec || (empty && it.Origin == store.OriginTemplate && it.Kind != domain.SourceManual)
 	}, "")
 	if n == 0 {
-		r.Message = "仕様書の品目は、すべて明細に入っています。二重計上になるため追加していません。"
+		r.Message = "PDF資料の品目は、すべて明細に入っています。二重計上になるため追加していません。"
 		return
 	}
-	r.Message = fmt.Sprintf("「%s」から未計上の%d行を拾い出し、明細に追加しました。", e.SpecDocument, n)
+	r.Message = fmt.Sprintf("「%s」から未計上の%d行を読み取り、明細に追加しました。", e.SpecDocument, n)
 }
 
 func (s *Service) quoteFees(e *domain.Estimate, r *AIResult) {

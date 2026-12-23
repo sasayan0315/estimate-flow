@@ -99,7 +99,7 @@ func ValidateLines(lines []Line, categories int) []FieldError {
 			add("name", "too_long", fmt.Sprintf("品名は%d文字以内で入力してください", MaxText))
 		}
 		if utf8.RuneCountInString(l.Spec) > MaxText {
-			add("spec", "too_long", fmt.Sprintf("仕様は%d文字以内で入力してください", MaxText))
+			add("spec", "too_long", fmt.Sprintf("詳細は%d文字以内で入力してください", MaxText))
 		}
 		if utf8.RuneCountInString(l.Unit) > 10 || strings.TrimSpace(l.Unit) == "" {
 			add("unit", "invalid", "単位を選択してください")

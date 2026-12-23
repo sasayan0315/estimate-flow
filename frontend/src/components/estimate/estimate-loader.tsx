@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { EstimateEditor } from "@/components/estimate/estimate-editor";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
-import { lastEstimateStore, resetStore } from "@/lib/app-state";
+import { resetStore, SAMPLE_ID } from "@/lib/app-state";
 import type { Estimate } from "@/lib/types";
 
 /** 案件の切り替えとデモ初期化のたびに、編集状態ごと作り直す。 */
@@ -25,7 +25,6 @@ function Load({ id }: { id: string }) {
     api.get(id, ctl.signal).then(
       (e) => {
         setEstimate(e);
-        lastEstimateStore.set(e.id);
       },
       (e) => !ctl.signal.aborted && setError(e as ApiError),
     );
@@ -40,7 +39,7 @@ function Load({ id }: { id: string }) {
         <p className="mt-1 text-muted-foreground">{error.status === 404 ? "デモ初期化で消えた可能性があります。" : error.message}</p>
         <div className="mt-4 flex justify-center gap-2">
           <Button variant="outline" asChild><Link href="/estimates">見積一覧へ</Link></Button>
-          {error.status !== 404 && <Button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>再読み込み</Button>}
+          {error.status === 404 ? <Button asChild><Link href={`/estimates/${SAMPLE_ID}`}>サンプル案件を開く</Link></Button> : <Button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>再読み込み</Button>}
         </div>
       </div>
     );

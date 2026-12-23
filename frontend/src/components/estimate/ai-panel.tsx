@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, ClipboardList, FileText, SendHorizontal, Sparkles, TrendingUp, TriangleAlert, Undo2 } from "lucide-react";
+import { ChevronRight, CircleCheck, ClipboardList, FileText, SendHorizontal, Sparkles, TrendingUp, TriangleAlert, Undo2 } from "lucide-react";
 import { EvidencePane } from "@/components/estimate/evidence-pane";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -26,10 +26,10 @@ export type ChatMessage =
 export type AITab = "chat" | "evidence";
 export interface AIRequest { action: AIAction; label: string; targetMargin?: number; prompt?: string }
 
+const READ_PDF: AIRequest = { action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" };
 const QUICK: (AIRequest & { icon: typeof FileText; tour?: string })[] = [
-  { action: "extract_pdf", label: "仕様書PDFから拾い出し", icon: FileText, tour: "extract" },
   { action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3, icon: TrendingUp, tour: "margin" },
-  { action: "propose_prices", label: "過去類似案件から単価提案", icon: ClipboardList },
+  { action: "propose_prices", label: "過去の類似案件から単価を提案", icon: ClipboardList },
 ];
 
 export function AIPanel({ estimate, lines, tab, onTab, messages, busy, locked, selected, onRequest, onUndo, onEvidence, onConfirm }: {
@@ -48,6 +48,8 @@ export function AIPanel({ estimate, lines, tab, onTab, messages, busy, locked, s
   onConfirm: (lineId: string) => void;
 }) {
   const [text, setText] = useState("");
+  // 読み込んだかどうかは明細から求める。元に戻したり保存後に開き直したりしても、表示が食い違わない。
+  const pdfLines = lines.filter((l) => l.id.startsWith("ai-") && l.source.document).length;
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = log.current;
@@ -83,12 +85,27 @@ export function AIPanel({ estimate, lines, tab, onTab, messages, busy, locked, s
         </TabsList>
 
         <TabsContent value="chat" className="flex min-h-0 flex-col">
-          <div className="flex flex-none border-b border-[#dae4f3] px-3.5 py-(--py-sec)">
-            <span className="flex min-w-0 items-center gap-1.5 rounded border bg-card px-2 py-0.5 text-(length:--t-s)" title={estimate.specDocument}>
-              <FileText className="size-3.5 flex-none text-red-600" />
-              <span className="truncate">{estimate.specDocument}</span>
-              <span className="flex-none text-good">解析済み</span>
-            </span>
+          <div data-tour="extract" className="flex-none border-b border-[#dae4f3] px-3.5 py-2.5">
+            {pdfLines > 0 ? (
+              <div className="flex items-center gap-2 rounded-md border border-[#a5d8c6] bg-good-soft px-2.5 py-1.5 text-(length:--t-s)">
+                <CircleCheck className="size-4 flex-none text-good" />
+                <span className="min-w-0 flex-1"><span className="block truncate font-semibold" title={estimate.specDocument}>{estimate.specDocument}</span><span className="text-good">読み込み済み・{pdfLines}行を明細に追加</span></span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!!busy || locked}
+                onClick={() => onRequest(READ_PDF)}
+                className="group flex w-full items-center gap-2.5 rounded-lg border border-primary-strong bg-primary px-3 py-2 text-left text-white shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] transition hover:bg-primary-strong active:scale-[0.98] disabled:pointer-events-none disabled:border-input disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
+              >
+                <FileText className="size-5 flex-none" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-(length:--t-m) leading-snug font-bold">{READ_PDF.label}</span>
+                  <span className="block truncate text-(length:--t-xs) opacity-90">PDF資料から明細を作成します（{estimate.specDocument}）</span>
+                </span>
+                <ChevronRight className="size-4 flex-none transition-transform group-hover:translate-x-0.5" />
+              </button>
+            )}
           </div>
           <div ref={log} aria-live="polite" data-testid="chat-log" className="flex min-h-0 flex-1 flex-col gap-(--gap-m) overflow-y-auto px-3.5 py-3 text-(length:--t-m) leading-(--lh)">
             {messages.map((m) =>

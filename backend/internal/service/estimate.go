@@ -40,11 +40,16 @@ func (s *Service) Masters() domain.Masters { return s.repo.Masters() }
 // ResetResult はデモ初期化の結果。
 type ResetResult struct {
 	Restored int       `json:"restored"`
+	IDs      []string  `json:"ids"` // 画面が、表示中の見積が残っているかを判断するため
 	ResetAt  time.Time `json:"resetAt"`
 }
 
 func (s *Service) Reset() ResetResult {
-	return ResetResult{Restored: s.repo.Reset(), ResetAt: s.now()}
+	r := ResetResult{Restored: s.repo.Reset(), IDs: []string{}, ResetAt: s.now()}
+	for _, e := range s.repo.List() {
+		r.IDs = append(r.IDs, e.ID)
+	}
+	return r
 }
 
 // Summary は一覧1行分。明細は含めない。
@@ -125,7 +130,7 @@ type CreateInput struct {
 	ValidUntil string `json:"validUntil"`
 }
 
-// Create は明細が空の見積を作る。明細は手入力かAI拾い出しで追加する。
+// Create は明細が空の見積を作る。明細は手入力かAIのPDF読み取りで追加する。
 func (s *Service) Create(in CreateInput) (domain.Estimate, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	errs := domain.ValidateHeader(in.Title, in.IssueDate, in.ValidUntil)

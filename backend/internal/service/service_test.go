@@ -304,6 +304,7 @@ func TestSuggestFreeText(t *testing.T) {
 		"過去の相場に合わせて":    ActionProposePrices,
 		"要確認を教えて":       actionListChecks,
 		"PDFから拾って":      ActionExtractPDF,
+		"資料を読み込んで":      ActionExtractPDF,
 		"粗利率を95%にして":    actionUnsupported,
 		"今日の天気を教えてください": actionUnsupported,
 	}
@@ -335,7 +336,7 @@ func TestCreateThenExtract(t *testing.T) {
 	}
 	r, err := s.Suggest(e.ID, AIInput{Action: ActionExtractPDF})
 	if err != nil || len(r.Lines) != 8 {
-		t.Errorf("空の見積への拾い出し = %d行 %v", len(r.Lines), err)
+		t.Errorf("空の見積でのPDF読み取り = %d行 %v", len(r.Lines), err)
 	}
 	in := saveInput(e)
 	in.Lines = inputs(r.Lines)
@@ -352,8 +353,8 @@ func TestReset(t *testing.T) {
 	if _, err := s.Save(mainID, in); err != nil {
 		t.Fatal(err)
 	}
-	if r := s.Reset(); r.Restored != 12 {
-		t.Errorf("Restored = %d", r.Restored)
+	if r := s.Reset(); r.Restored != 12 || len(r.IDs) != 12 || !slices.Contains(r.IDs, mainID) {
+		t.Errorf("Reset = %+v", r)
 	}
 	if !reflect.DeepEqual(before, get(t, s, mainID)) {
 		t.Error("初期状態に戻っていない")

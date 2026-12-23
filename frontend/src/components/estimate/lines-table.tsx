@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef } from "react";
 import { ArrowDown, ArrowUp, PencilLine, TrendingUp, TriangleAlert, X } from "lucide-react";
 import { SourceBadge } from "@/components/estimate/badges";
-import { ProductPicker } from "@/components/estimate/product-picker";
+import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
 import { CellTip } from "@/components/form/cell-tip";
 import { NumberCell } from "@/components/form/number-cell";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -35,7 +35,7 @@ export function LinesTable({ lines, categories, kind, masters, errors, locked, s
   selectedId: string | null;
   flash: Flash | null;
   actions: LineActions;
-  onAdd: (category: number, choice: { productId: string } | { name: string }) => void;
+  onAdd: (category: number, choice: LineChoice) => void;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const units = useMemo(() => masters?.units ?? [], [masters]);
@@ -69,7 +69,7 @@ export function LinesTable({ lines, categories, kind, masters, errors, locked, s
         <thead>
           <tr>
             <th className="pl-3!">No</th>
-            <th>{edit}品名・仕様</th>
+            <th>{edit}品名・詳細</th>
             <th className="num">{edit}数量</th>
             <th className="ctr">単位</th>
             <th className="num">{edit}原価単価</th>
@@ -88,7 +88,7 @@ export function LinesTable({ lines, categories, kind, masters, errors, locked, s
               <tr className="cat">
                 <td colSpan={5}>
                   <span className="truncate">{c + 1}. {name}</span>
-                  {!locked && <ProductPicker masters={masters} kind={kind} category={c} onPick={(choice) => onAdd(c, choice)} />}
+                  {!locked && <ProductPicker look="inline" masters={masters} kind={kind} categories={categories} category={c} onPick={onAdd} />}
                 </td>
                 <td colSpan={2} className="num">
                   <small className="mr-2 text-(length:--t-xs) font-normal text-muted-foreground">小計</small>{yen(t.subtotal)}
@@ -120,9 +120,14 @@ export function LinesTable({ lines, categories, kind, masters, errors, locked, s
         })}
       </table>
       {lines.length === 0 && (
-        <p className="px-6 py-14 text-center leading-relaxed text-muted-foreground">
-          明細はまだありません。<br />分類の「行を追加」か、AIの「仕様書PDFから拾い出し」で追加してください。
+        <p className="px-6 py-8 text-center leading-relaxed text-muted-foreground">
+          明細はまだありません。<br />AIにPDF資料を読み込ませるか、「明細行を追加」から入力してください。
         </p>
+      )}
+      {!locked && (
+        <div className="p-2.5">
+          <ProductPicker look="bottom" masters={masters} kind={kind} categories={categories} category={lines.at(-1)?.category ?? 0} onPick={onAdd} />
+        </div>
       )}
     </div>
   );
@@ -163,7 +168,7 @@ const LineRow = memo(function LineRow({ line: l, no, units, errors, locked, sele
             <input type="text" autoComplete="off" className="cell-text" placeholder="品名を入力" title={l.name} value={l.name} onChange={(e) => actions.patch(l.id, { name: e.target.value })} {...field("name", "品名")} />
           </CellTip>
           <CellTip message={err("spec")} className="flex items-center gap-1">
-            <input type="text" autoComplete="off" className="cell-text sub" placeholder="仕様" title={l.spec} value={l.spec} onChange={(e) => actions.patch(l.id, { spec: e.target.value })} {...field("spec", "仕様")} />
+            <input type="text" autoComplete="off" className="cell-text sub" placeholder="詳細（サイズ・色など）" title={l.spec} value={l.spec} onChange={(e) => actions.patch(l.id, { spec: e.target.value })} {...field("spec", "詳細")} />
             {below && (
               <span className="inline-flex flex-none items-center gap-0.5 rounded bg-destructive px-1 text-[10px] leading-4 font-semibold text-white" title={`売価が原価を1${l.unit}あたり${yen(l.unitCost! - l.unitPrice!)}円下回っています`}>
                 <TriangleAlert className="size-2.5" />原価割れ

@@ -10,12 +10,7 @@ const MAX_PRICE = 99_999_999;
 const MAX_TEXT = 120;
 
 export const STATUS_LABEL: Record<Status, string> = { draft: "作成中", ai_draft: "AI下書き", pending: "承認待ち", submitted: "提出済" };
-export const SOURCE_LABEL: Record<SourceKind, { long: string; short: string }> = {
-  ai: { long: "仕様書抽出", short: "仕様" },
-  past: { long: "過去案件引用", short: "過去" },
-  check: { long: "要確認", short: "確認" },
-  manual: { long: "手入力", short: "入力" },
-};
+export const SOURCE_LABEL: Record<SourceKind, string> = { ai: "PDF資料", past: "過去案件", check: "要確認", manual: "手入力" };
 
 export const isLocked = (s: Status) => s === "pending" || s === "submitted";
 
@@ -71,7 +66,7 @@ export function validateLine(l: Line): FieldError[] {
   const add = (field: string, code: string, message: string) => errs.push({ field, lineId: l.id, code, message });
   if (!l.name.trim()) add("name", "required", "品名を入力してください");
   else if ([...l.name.trim()].length > MAX_TEXT) add("name", "too_long", `品名は${MAX_TEXT}文字以内で入力してください`);
-  if ([...l.spec.trim()].length > MAX_TEXT) add("spec", "too_long", `仕様は${MAX_TEXT}文字以内で入力してください`);
+  if ([...l.spec.trim()].length > MAX_TEXT) add("spec", "too_long", `詳細は${MAX_TEXT}文字以内で入力してください`);
   if (l.quantity === null || l.quantity <= 0) add("quantity", "not_positive", "数量は0より大きい値を入力してください");
   else if (l.quantity > MAX_QUANTITY) add("quantity", "too_large", "数量が大きすぎます");
   for (const [field, label] of [["unitCost", "原価単価"], ["unitPrice", "売価単価"]] as const) {

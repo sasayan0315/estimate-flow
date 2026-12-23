@@ -87,9 +87,9 @@ test("キー操作：Enterと矢印で上下のセルへ移る", async ({ page }
   await expect(cell(page, "L01", "unitPrice")).toBeFocused();
 });
 
-test("AI：拾い出し・粗利調整・元に戻す・自由入力", async ({ page }) => {
+test("AI：PDF読み込み・粗利調整・元に戻す・自由入力", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "仕様書PDFから拾い出し" }).click();
+  await page.getByRole("button", { name: "サンプルPDF資料を読み込んで見積作成" }).click();
   await expect(page.locator("tr.ln")).toHaveCount(12);
   await expect(page.locator("tr.ln[data-flash]")).toHaveCount(2);
   await expect(page.getByTestId("dirty-badge")).toBeVisible();
@@ -117,12 +117,12 @@ test("AIの処理中に手で直した単価は上書きしない", async ({ pag
   await expect(cell(page, "L09", "unitPrice")).toHaveValue("300,000");
 });
 
-test("根拠バッジ：仕様書の読取位置を開き、要確認を確認済みにする", async ({ page }) => {
+test("根拠バッジ：PDF資料の読取位置を開き、要確認を確認済みにする", async ({ page }) => {
   await open(page);
   await row(page, "L05").getByRole("button", { name: /要確認/ }).click();
   const ev = page.getByTestId("evidence");
   await expect(ev).toContainText("幅が一致しません");
-  await expect(ev).toContainText("オフィス什器_仕様書_v2.pdf");
+  await expect(ev).toContainText("サンプル資料_オフィス什器.pdf");
   await ev.getByRole("button", { name: "確認済みにする" }).click();
   await expect(row(page, "L05")).toContainText("手入力");
 });
@@ -135,7 +135,7 @@ test("行の削除と復元、商品マスタからの追加、単位の変更",
   await expect(cell(page, "L02", "name")).toHaveValue("オフィスチェア");
   await expect(page.locator("tr.ln").nth(1)).toHaveAttribute("data-row", "L02");
 
-  await page.getByRole("button", { name: "行を追加" }).first().click();
+  await page.getByRole("button", { name: "行を追加", exact: true }).first().click();
   await page.getByPlaceholder(/商品マスタを検索/).fill("ハンガー");
   await page.keyboard.press("Enter");
   const added = page.locator("tr.ln").nth(4);
@@ -145,7 +145,7 @@ test("行の削除と復元、商品マスタからの追加、単位の変更",
   await page.getByRole("option", { name: "組", exact: true }).click();
   await expect(added.locator('[data-cell$=":unit"]')).toContainText("組");
 
-  await page.getByRole("button", { name: "行を追加" }).nth(1).click();
+  await page.getByRole("button", { name: "行を追加", exact: true }).nth(1).click();
   await page.getByPlaceholder(/商品マスタを検索/).fill("特製プレート");
   await page.getByRole("option", { name: /「特製プレート」を手入力で追加/ }).click();
   await expect(page.locator('tr.ln [aria-invalid="true"]')).toHaveCount(2); // 原価・売価が未入力
@@ -177,7 +177,7 @@ test("未保存の確認：リンク・戻る・保存して移動・破棄", as
   await expect(page.getByTestId("dirty-badge")).toBeVisible();
   const dialog = page.getByRole("alertdialog");
 
-  await page.getByRole("link", { name: "見積一覧" }).click();
+  await page.getByRole("navigation", { name: "メイン" }).getByRole("link", { name: "見積一覧" }).click();
   await expect(dialog).toContainText("未保存の変更があります");
   await dialog.getByRole("button", { name: "編集に戻る" }).click();
   await expect(page).toHaveURL(/0411$/);
@@ -190,7 +190,7 @@ test("未保存の確認：リンク・戻る・保存して移動・破棄", as
   await expect(cell(page, "L01", "quantity")).toHaveValue("20");
 
   await cell(page, "L01", "quantity").fill("99");
-  await page.getByRole("link", { name: "見積一覧" }).click();
+  await page.getByRole("navigation", { name: "メイン" }).getByRole("link", { name: "見積一覧" }).click();
   await dialog.getByRole("button", { name: "破棄して移動" }).click();
   await page.getByRole("link", { name: /会議室リニューアル/ }).click();
   await expect(cell(page, "L01", "quantity")).toHaveValue("20");
@@ -236,9 +236,9 @@ test("版の競合：ほかで更新された見積は上書きしない", async
   await expect(page.getByLabel("案件名")).toHaveValue("別の人の変更");
 });
 
-test("新規見積：検証・作成・空の明細への拾い出し", async ({ page }) => {
+test("新規見積：検証・作成・空の明細へのPDF読み込み", async ({ page }) => {
   await page.goto("/estimates");
-  await page.getByRole("button", { name: "新規見積" }).click();
+  await page.getByRole("button", { name: "新規見積", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新規見積" });
   await dialog.getByRole("button", { name: "作成して明細へ" }).click();
   await expect(dialog.getByRole("alert")).toHaveCount(2);
@@ -249,7 +249,7 @@ test("新規見積：検証・作成・空の明細への拾い出し", async ({
   await page.getByRole("option", { name: "店舗備品" }).click();
   await dialog.getByRole("button", { name: "作成して明細へ" }).click();
   await expect(page).toHaveURL(/EST-\d{4}-0419$/);
-  await page.getByRole("button", { name: "仕様書PDFから拾い出し" }).click();
+  await page.getByRole("button", { name: "サンプルPDF資料を読み込んで見積作成" }).click();
   await expect(page.locator("tr.ln")).toHaveCount(8);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(toast(page, "保存しました")).toBeVisible();
@@ -258,9 +258,9 @@ test("新規見積：検証・作成・空の明細への拾い出し", async ({
 test("30秒ガイド：一覧から開始し4ステップを試してPDFまで", async ({ page }) => {
   await page.goto("/estimates");
   await expect(page.getByRole("dialog")).toHaveCount(0); // 自動では出さない
-  await page.getByRole("button", { name: "30秒ガイド" }).click();
+  await page.getByRole("button", { name: "30秒ガイドで体験する（おすすめ）" }).click();
   const step = (n: number) => page.getByRole("dialog", { name: `30秒ガイド ${n}/4` });
-  await step(1).getByRole("button", { name: "拾い出しを試す" }).click();
+  await step(1).getByRole("button", { name: "PDF資料を読み込む" }).click();
   await expect(page.locator("tr.ln")).toHaveCount(12);
   await step(1).getByRole("button", { name: "次へ" }).click();
   await step(2).getByRole("button", { name: "根拠を開く" }).click();
@@ -275,7 +275,7 @@ test("30秒ガイド：一覧から開始し4ステップを試してPDFまで",
   await step(4).getByRole("button", { name: "PDFを見て終了" }).click();
   await expect(page.getByRole("dialog", { name: "PDFプレビュー" })).toContainText("御見積書");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "30秒ガイド" }).click();
+  await page.getByRole("button", { name: "30秒ガイド", exact: true }).click();
   await step(1).getByRole("button", { name: "スキップ" }).click();
   await expect(step(1)).toBeHidden();
 });
@@ -294,7 +294,7 @@ test("API Log：実際の通信を記録し、中身を見られる", async ({ p
   await open(page);
   await page.getByRole("button", { name: /API Log/ }).click();
   const drawer = page.getByRole("region", { name: "Go API 通信ログ" });
-  await page.getByRole("button", { name: "過去類似案件から単価提案" }).click();
+  await page.getByRole("button", { name: "過去の類似案件から単価を提案" }).click();
   await expect(drawer.getByRole("listitem").first()).toContainText("/ai-suggest");
   await expect(drawer.getByRole("listitem").first()).toContainText("200");
   await expect(drawer.locator("pre")).toContainText('"resolvedAction": "propose_prices"');
@@ -314,6 +314,65 @@ test("デモ初期化：保存した変更を12案件の初期状態へ戻す", 
   await expect(cell(page, "L01", "quantity")).toHaveValue("24");
 });
 
+test("デモ初期化：新規作成した見積の画面からは一覧へ移る", async ({ page, request }) => {
+  const created = await request.post("/api/estimates", { data: { title: "消える見積", customerId: "C001", assigneeId: "U01", kind: "office", issueDate: "2026-04-01", validUntil: "2026-04-30" } });
+  await page.goto(`/estimates/${(await created.json()).id}`);
+  await page.getByLabel("案件名").fill("未保存の変更");
+  await page.getByRole("button", { name: "デモ初期化" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "初期化する" }).click();
+  await expect(page).toHaveURL(/\/estimates$/);
+  await expect(toast(page, "一覧へ移動しました")).toBeVisible();
+  await expect(page.locator(".list-table tbody tr")).toHaveCount(12);
+  await expect(page.getByText("見つかりません")).toHaveCount(0);
+  await expect(page.getByTestId("dirty-badge")).toBeHidden();
+});
+
+test("初回の案内：閉じると再訪しても出ない・新規見積の入口", async ({ page }) => {
+  await page.goto("/estimates");
+  const card = page.getByRole("region", { name: "はじめての方へ" });
+  await card.getByRole("button", { name: "新規見積を作ってみる" }).click();
+  await expect(page.getByRole("dialog", { name: "新規見積" })).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".list-table tbody tr")).toHaveCount(12);
+  await expect(card).toHaveCount(0);
+});
+
+test("ナビ：パンくずと、編集中に押した新規見積の未保存確認", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("navigation", { name: "パンくず" })).toContainText("EST-2026-0418");
+  await expect(page.getByText("見積編集")).toHaveCount(0);
+  await cell(page, "L01", "quantity").fill("9");
+  await page.getByRole("button", { name: "新規見積", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "破棄して移動" }).click();
+  await expect(page).toHaveURL(/\/estimates$/);
+  await expect(page.getByRole("dialog", { name: "新規見積" })).toBeVisible();
+});
+
+test("明細行の追加：右上と最下部のボタンから分類を選んで足す", async ({ page }) => {
+  await open(page);
+  const add = page.getByRole("button", { name: "明細行を追加" });
+  await expect(add).toHaveCount(2);
+  await add.first().click();
+  await page.getByRole("group", { name: "追加先の分類" }).getByRole("button", { name: "特注造作・サイン" }).click();
+  await page.getByRole("option", { name: "空の行を追加" }).click();
+  await expect(page.locator("tr.ln").nth(7).locator('[data-cell$=":name"]')).toBeFocused();
+  await add.last().click();
+  await page.getByPlaceholder(/商品マスタを検索/).fill("養生");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("tr.ln").last().locator('[data-cell$=":name"]')).toHaveValue("搬入経路の養生費");
+});
+
+test("大画面では1440pxで中央に収まる", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  for (const path of ["/estimates", MAIN]) {
+    await page.goto(path);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    for (const box of [await page.locator("header > div").boundingBox(), await page.locator("main .page").last().boundingBox()]) {
+      expect(box).toMatchObject({ x: 240, width: 1440 });
+    }
+  }
+});
+
 test("表示密度は再読み込み後も保たれる", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /ゆったり/ }).click();
@@ -328,7 +387,7 @@ test("Goサーバーへ CORS で直接アクセスできる", async ({ request }
   expect(res.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
 });
 
-for (const width of [390, 768, 1024, 1280, 1600]) {
+for (const width of [390, 768, 1024, 1280, 1920]) {
   test(`幅${width}pxで横にはみ出さない`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const path of ["/estimates", MAIN]) {
@@ -341,7 +400,7 @@ for (const width of [390, 768, 1024, 1280, 1600]) {
           const root = document.getElementById("scroll-root")!;
           if (document.documentElement.scrollWidth > innerWidth) out.push("html");
           if (root.scrollWidth > root.clientWidth) out.push("scroll-root");
-          for (const sel of ["header", "main > div", ".panel", '[data-testid="lines"]']) {
+          for (const sel of ["header", "main > div", ".page", ".panel", '[data-testid="lines"]']) {
             document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
               if (el.getBoundingClientRect().right > innerWidth + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
             });

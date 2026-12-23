@@ -26,7 +26,7 @@ type Product struct {
 	Past      []int64 `json:"pastPrices"`
 }
 
-// EstimateKind は案件種別（明細の分類と仕様書のひな形を決める）。
+// EstimateKind は案件種別（明細の分類とPDF資料のひな形を決める）。
 type EstimateKind struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`

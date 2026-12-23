@@ -3,13 +3,15 @@
 import { ApiLogDrawer } from "@/components/app/api-log-drawer";
 import { AppHeader } from "@/components/app/app-header";
 import { GuideTour } from "@/components/app/guide-tour";
+import { NewEstimateDialog } from "@/components/app/new-estimate-dialog";
 import { UnsavedGuard } from "@/components/app/unsaved-guard";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { logOpenStore } from "@/lib/app-state";
+import { logOpenStore, newEstimateStore } from "@/lib/app-state";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const logOpen = logOpenStore.use();
+  const creating = newEstimateStore.use();
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-dvh flex-col">
@@ -21,6 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <GuideTour />
       <UnsavedGuard />
+      {creating && <NewEstimateDialog onClose={() => newEstimateStore.set(false)} />}
       <Toaster position="bottom-right" offset={{ bottom: logOpen ? 336 : 20, right: 20 }} mobileOffset={{ bottom: 16 }} />
     </TooltipProvider>
   );

@@ -30,7 +30,7 @@ export function EvidencePane({ estimate, lines, selected: l, locked, onConfirm }
             )}
           </>
         ) : (
-          <p className="text-slate-600">明細の「根拠」バッジを押すと、仕様書の読取位置や単価の出どころをここに表示します。</p>
+          <p className="text-slate-600">明細の「根拠」バッジを押すと、PDF資料の読取位置や単価の出どころをここに表示します。</p>
         )}
       </section>
 
@@ -79,7 +79,7 @@ export function EvidencePane({ estimate, lines, selected: l, locked, onConfirm }
   );
 }
 
-/** 仕様書ページの縮図。読み取った行だけ原文を示し、ほかは線で省く。 */
+/** PDF資料ページの縮図。読み取った行だけ原文を示し、ほかは線で省く。 */
 function SpecExcerpt({ source: s }: { source: Source }) {
   const bars = (w: string) => <div className="flex h-4 items-center gap-6 border-b border-line px-2"><i className={cn("h-1 rounded bg-slate-300", w)} /><i className="h-1 w-1/4 rounded bg-slate-300" /><i className="ml-auto h-1 w-5 rounded bg-slate-300" /></div>;
   return (

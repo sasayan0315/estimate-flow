@@ -17,15 +17,15 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    title: "仕様書PDFからAIが拾い出し",
-    body: "仕様書にあって明細にない品目を、AIが数量・単価つきで追加します。追加した行は青く光り、いつでも元に戻せます。",
+    title: "PDF資料から明細を作成",
+    body: "AIがサンプルのPDF資料を読み取り、数量・単価つきで明細に入れます。追加した行は青く光り、いつでも元に戻せます。",
     targets: ["extract"],
     prepare: (e) => e.showChat(),
-    action: { label: "拾い出しを試す", run: (e) => e?.extract() },
+    action: { label: "PDF資料を読み込む", run: (e) => e?.extract() },
   },
   {
     title: "根拠バッジで出どころを確認",
-    body: "明細ごとに「仕様書抽出」「過去案件引用」などの根拠が付きます。押すと、仕様書の読取位置や過去単価との比較が右側に出ます。",
+    body: "明細ごとに「PDF資料」「過去案件」などの印が付きます。押すと、資料の読取位置や過去単価との比較が右側に出ます。",
     targets: ["evidence"],
     action: { label: "根拠を開く", run: (e) => e?.openEvidence() },
   },
@@ -37,7 +37,7 @@ const STEPS: Step[] = [
     action: { label: "30%に調整する", run: (e) => e?.adjustMargin() },
   },
   {
-    title: "表示の切り替えとPDFプレビュー",
+    title: "表示の切り替えとPDF出力",
     body: "入力中は高密度、確認や打ち合わせではゆったり表示に。編集内容はそのままです。最後にPDFで見積書の仕上がりを確認できます。",
     targets: ["density", "pdf"],
     action: { label: "表示を切り替える", run: () => setDensity(densityStore.get() === "dense" ? "relaxed" : "dense") },
@@ -137,7 +137,7 @@ function TourStep({ index }: { index: number }) {
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-600">{step.body}</p>
         {step.action && (
-          <Button variant="outline" className="mt-3 h-8 w-full border-sky-300 bg-sky-50 text-xs text-primary-strong" onClick={() => step.action?.run(editor)}>
+          <Button variant="outline" className="mt-3 h-8 w-full border-sky-300 bg-sky-50 text-xs text-primary-strong" disabled={editor?.locked && index < 3} onClick={() => step.action?.run(editor)}>
             {step.action.label}
           </Button>
         )}

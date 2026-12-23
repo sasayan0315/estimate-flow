@@ -23,17 +23,16 @@ export const SOURCE_ICON: Record<SourceKind, typeof FileText> = { ai: FileText, 
 
 export function SourceBadge({ kind, onClick, ...props }: { kind: SourceKind; onClick?: () => void; "data-tour"?: string }) {
   const Icon = SOURCE_ICON[kind];
-  const { long, short } = SOURCE_LABEL[kind];
+  const label = SOURCE_LABEL[kind];
   const inner = (
     <>
       <Icon aria-hidden="true" />
-      <span className="lg">{long}</span>
-      <span className="sh">{short}</span>
+      {label}
     </>
   );
   if (!onClick) return <span className="bd" data-kind={kind}>{inner}</span>;
   return (
-    <button type="button" className="bd" data-kind={kind} onClick={onClick} title={`${long}の根拠を見る`} aria-label={`${long}の根拠を見る`} {...props}>
+    <button type="button" className="bd" data-kind={kind} onClick={onClick} title={`${label}：根拠を見る`} aria-label={`${label}：根拠を見る`} {...props}>
       {inner}
     </button>
   );

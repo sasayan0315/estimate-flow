@@ -50,7 +50,7 @@ export function PdfDialog({ id, title, customer, assignee, issueDate, validUntil
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-y border-slate-900 [&>th]:px-1.5 [&>th]:py-1 [&>th]:font-semibold">
-                  <th className="text-left">品名・仕様</th><th className="text-right">数量</th><th>単位</th><th className="text-right">単価</th><th className="text-right">金額</th>
+                  <th className="text-left">品名・詳細</th><th className="text-right">数量</th><th>単位</th><th className="text-right">単価</th><th className="text-right">金額</th>
                 </tr>
               </thead>
               {categories.map((name, c) => {

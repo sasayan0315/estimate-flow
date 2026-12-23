@@ -43,7 +43,7 @@ func (s Status) Label() string {
 type SourceKind string
 
 const (
-	SourceAI     SourceKind = "ai"     // 仕様書抽出
+	SourceAI     SourceKind = "ai"     // PDF資料
 	SourcePast   SourceKind = "past"   // 過去案件引用
 	SourceCheck  SourceKind = "check"  // 要確認
 	SourceManual SourceKind = "manual" // 手入力
@@ -53,7 +53,7 @@ func (k SourceKind) Valid() bool {
 	return k == SourceAI || k == SourcePast || k == SourceCheck || k == SourceManual
 }
 
-// Source は明細の根拠。Document 以下は仕様書から読み取った行だけが持つ。
+// Source は明細の根拠。Document 以下はPDF資料から読み取った行だけが持つ。
 type Source struct {
 	Kind     SourceKind `json:"kind"`
 	Note     string     `json:"note"`

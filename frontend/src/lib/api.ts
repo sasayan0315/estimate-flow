@@ -121,7 +121,7 @@ export const api = {
     request<AIResult>("POST", `${at(id)}/ai-suggest`, { ...input, lines: input.lines.map(toLinePayload) }),
   submit: (id: string, version: number, exceptionReason: string) => request<Estimate>("POST", `${at(id)}/submit`, { version, exceptionReason }),
   withdraw: (id: string) => request<Estimate>("POST", `${at(id)}/withdraw`),
-  reset: () => request<{ restored: number }>("POST", "/api/demo/reset"),
+  reset: () => request<{ restored: number; ids: string[] }>("POST", "/api/demo/reset"),
 };
 
 /** ローカルAPIは数ミリ秒で返るため、処理中の表示が読める最短時間を確保する。 */

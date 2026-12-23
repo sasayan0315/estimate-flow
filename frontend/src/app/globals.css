@@ -75,23 +75,31 @@
   --t-xs: 11px; --t-s: 11.5px; --t-b: 12px; --t-m: 12.5px; --t-l: 13px; --t-h: 15px; --t-kpi: 18px; --t-kpi1: 21px;
   --h-nav: 44px; --h-row: 36px; --h-cat: 29px; --h-th: 27px; --h-bar: 34px; --h-in: 25px; --h-n1: 17px; --h-n2: 15px; --h-btn: 30px; --h-list: 40px; --h-lth: 30px;
   --px: 14px; --py-kpi: 7px; --py-sec: 8px; --gap: 10px; --gut: 12px; --gap-m: 12px; --lh: 1.65; --r-card: 7px; --r-c: 5px; --op-w: 19px;
-  --c-no: 32px; --c-q: 60px; --c-u: 52px; --c-k: 80px; --c-p: 84px; --c-a: 80px; --c-r: 48px; --c-b: 106px; --c-o: 68px;
+  --c-no: 32px; --c-q: 60px; --c-u: 52px; --c-k: 80px; --c-p: 84px; --c-a: 80px; --c-r: 48px; --c-b: 82px; --c-o: 68px;
   --work-cols: minmax(0, 1fr) clamp(330px, 32.5%, 460px);
 }
 :root[data-density="relaxed"] {
   --t-xs: 12px; --t-s: 12.5px; --t-b: 13.5px; --t-m: 14px; --t-l: 14px; --t-h: 18px; --t-kpi: 22px; --t-kpi1: 26px;
   --h-nav: 52px; --h-row: 52px; --h-cat: 42px; --h-th: 36px; --h-bar: 46px; --h-in: 33px; --h-n1: 21px; --h-n2: 18px; --h-btn: 36px; --h-list: 54px; --h-lth: 38px;
   --px: 20px; --py-kpi: 13px; --py-sec: 13px; --gap: 16px; --gut: 20px; --gap-m: 18px; --lh: 1.75; --r-card: 10px; --r-c: 8px; --op-w: 22px;
-  --c-no: 38px; --c-q: 66px; --c-u: 60px; --c-k: 88px; --c-p: 92px; --c-a: 92px; --c-r: 58px; --c-b: 120px; --c-o: 78px;
+  --c-no: 38px; --c-q: 66px; --c-u: 60px; --c-k: 88px; --c-p: 92px; --c-a: 92px; --c-r: 58px; --c-b: 90px; --c-o: 78px;
 }
 
 @layer base {
-  * { @apply border-border; }
+  /* Windows の太いスクロールバーで表が狭くならないようにする */
+  * { @apply border-border; scrollbar-width: thin; scrollbar-color: #b6c2d1 transparent; }
   html { @apply font-sans; }
   body { @apply bg-background text-foreground; font-size: var(--t-l); line-height: 1.5; font-variant-numeric: tabular-nums; }
   button, input, textarea { font-variant-numeric: inherit; }
   button:not(:disabled), [role="option"] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+}
+
+/* 大画面でも読みやすい幅に収める */
+@utility page {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
 }
 
 @utility panel {
@@ -113,7 +121,6 @@
 button.bd { box-shadow: var(--shadow-btn); transition: box-shadow .12s, transform .12s; }
 button.bd:hover { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 button.bd:active { transform: scale(.96); }
-.bd .sh { display: none; }
 
 /* ---- 明細グリッド ---- */
 .grid-lines { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: var(--t-m); }
@@ -176,14 +183,8 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) { b
 .grid-lines tr.ln[data-flash="2"] td { animation: row-flash-2 2.8s ease-out; }
 .grid-lines tr.ln[data-flash] .cell[data-cell$=":unitPrice"] { animation: cell-flash 2.8s ease-out; }
 
-@media (min-width: 1500px) {
-  :root:not([data-density="relaxed"]) .ns-box { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 4px; }
-  :root:not([data-density="relaxed"]) .ns-box .cell-text { height: 24px; font-size: 12px; }
-}
-@media (max-width: 1499px) {
-  :root[data-density="relaxed"] { --c-b: 72px; --work-cols: minmax(0, 1fr) 350px; }
-  :root[data-density="relaxed"] .grid-lines .bd .lg { display: none; }
-  :root[data-density="relaxed"] .grid-lines .bd .sh { display: inline; }
+@media (max-width: 1439px) {
+  :root[data-density="relaxed"] { --work-cols: minmax(0, 1fr) 350px; }
 }
 
 /* スマホ：表をやめ、1行を1枚のカードにする */
@@ -213,8 +214,6 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) { b
   .cell-text.sub { height: 20px; }
   .row-op { width: 26px; height: 30px; }
   .grid-lines .bd { height: 26px; }
-  .grid-lines .bd .lg { display: inline !important; }
-  .grid-lines .bd .sh { display: none !important; }
 }
 
 /* ---- 一覧 ---- */

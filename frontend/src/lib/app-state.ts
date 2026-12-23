@@ -33,10 +33,12 @@ export interface EditorHandle {
 
 export const editorStore = createStore<EditorHandle | null>(null);
 export const dirtyStore = createStore(false);
-export const lastEstimateStore = createStore("EST-2026-0418");
+export const newEstimateStore = createStore(false);
 export const logOpenStore = createStore(false);
 /** デモ初期化のたびに増やし、画面を読み込み直す。 */
 export const resetStore = createStore(0);
+/** ガイドと案内で使う代表案件 */
+export const SAMPLE_ID = "EST-2026-0418";
 /** null はガイド非表示 */
 export const tourStore = createStore<number | null>(null);
 /** 未保存の確認待ちになっている移動 */
@@ -46,4 +48,14 @@ export const pendingMoveStore = createStore<(() => void) | null>(null);
 export function guardedMove(move: () => void) {
   if (dirtyStore.get()) pendingMoveStore.set(() => move);
   else move();
+}
+
+/** ガイドを始める。編集できる案件を開いていなければ、代表案件へ移ってから始める。 */
+export function startTour(push: (href: string) => void) {
+  const editor = editorStore.get();
+  if (editor && !editor.locked) return tourStore.set(0);
+  guardedMove(() => {
+    push(`/estimates/${SAMPLE_ID}`);
+    tourStore.set(0);
+  });
 }

@@ -36,8 +36,9 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const res = await withMinDuration(api.create(form), 400);
-      toast.success(`${res.id} を作成しました`, { description: "AIの拾い出しか、行の追加で明細を入力できます" });
+      toast.success(`${res.id} を作成しました`, { description: "サンプルPDF資料の読み込みか、明細行の追加で入力できます" });
       router.push(`/estimates/${res.id}`);
+      onClose();
     } catch (e) {
       setServerErrors((e as ApiError).fields ?? []);
       toast.error((e as ApiError).message);
