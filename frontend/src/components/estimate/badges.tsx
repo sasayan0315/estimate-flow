@@ -1,0 +1,40 @@
+import { CircleAlert, FileText, History, PencilLine } from "lucide-react";
+import { SOURCE_LABEL, STATUS_LABEL } from "@/lib/estimate";
+import type { SourceKind, Status } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const STATUS_COLOR: Record<Status, string> = {
+  draft: "bg-slate-100 text-slate-600",
+  ai_draft: "bg-ai-soft text-ai",
+  pending: "bg-warn-soft text-warn",
+  submitted: "bg-good-soft text-good",
+};
+
+export function StatusBadge({ status, className }: { status: Status; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-px text-(length:--t-s) whitespace-nowrap", STATUS_COLOR[status], className)}>
+      <span className="size-1.5 rounded-full bg-current" />
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+export const SOURCE_ICON: Record<SourceKind, typeof FileText> = { ai: FileText, past: History, check: CircleAlert, manual: PencilLine };
+
+export function SourceBadge({ kind, onClick, ...props }: { kind: SourceKind; onClick?: () => void; "data-tour"?: string }) {
+  const Icon = SOURCE_ICON[kind];
+  const { long, short } = SOURCE_LABEL[kind];
+  const inner = (
+    <>
+      <Icon aria-hidden="true" />
+      <span className="lg">{long}</span>
+      <span className="sh">{short}</span>
+    </>
+  );
+  if (!onClick) return <span className="bd" data-kind={kind}>{inner}</span>;
+  return (
+    <button type="button" className="bd" data-kind={kind} onClick={onClick} title={`${long}の根拠を見る`} aria-label={`${long}の根拠を見る`} {...props}>
+      {inner}
+    </button>
+  );
+}

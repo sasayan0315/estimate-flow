@@ -1,0 +1,134 @@
+package handler
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"estimateflow/internal/service"
+	"estimateflow/internal/store"
+)
+
+const origin = "http://localhost:3000"
+
+func newServer(t *testing.T) http.Handler {
+	t.Helper()
+	return New(service.New(store.NewMemory(time.Now), time.Now), slog.New(slog.NewTextHandler(io.Discard, nil)), []string{origin})
+}
+
+func do(t *testing.T, h http.Handler, method, path, body string, header ...string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out map[string]any
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s %s: JSONではない応答: %q", method, path, rec.Body.String())
+		}
+	}
+	return rec, out
+}
+
+func TestStatusCodes(t *testing.T) {
+	h := newServer(t)
+	tests := []struct {
+		name, method, path, body string
+		status                   int
+		code                     string // エラーのとき error.code
+	}{
+		{"health", "GET", "/api/health", "", 200, ""},
+		{"masters", "GET", "/api/masters", "", 200, ""},
+		{"一覧", "GET", "/api/estimates?q=%E4%BB%80%E5%99%A8&status=ai_draft", "", 200, ""},
+		{"一覧の不正なステータス", "GET", "/api/estimates?status=x", "", 422, "validation_failed"},
+		{"詳細", "GET", "/api/estimates/EST-2026-0418", "", 200, ""},
+		{"存在しない見積", "GET", "/api/estimates/none", "", 404, "not_found"},
+		{"存在しないAPI", "GET", "/api/unknown", "", 404, "not_found"},
+		{"メソッド違い", "DELETE", "/api/estimates/EST-2026-0418", "", 405, "method_not_allowed"},
+		{"新規作成", "POST", "/api/estimates", `{"title":"新規","customerId":"C001","assigneeId":"U01","kind":"office","issueDate":"2026-04-01","validUntil":"2026-04-30"}`, 201, ""},
+		{"新規作成の入力不足", "POST", "/api/estimates", `{}`, 422, "validation_failed"},
+		{"壊れたJSON", "PUT", "/api/estimates/EST-2026-0418", `{`, 400, "invalid_json"},
+		{"未知の項目", "POST", "/api/estimates", `{"amount":1}`, 400, "invalid_json"},
+		{"余分なデータ", "POST", "/api/estimates", `{}{}`, 400, "invalid_json"},
+		{"古い版での保存", "PUT", "/api/estimates/EST-2026-0418", `{"version":99}`, 409, "version_conflict"},
+		{"AI提案", "POST", "/api/estimates/EST-2026-0418/ai-suggest", `{"action":"adjust_margin","targetMargin":0.3}`, 200, ""},
+		{"AIの不正なaction", "POST", "/api/estimates/EST-2026-0418/ai-suggest", `{"action":"x"}`, 422, "validation_failed"},
+		{"承認待ちへのAI提案", "POST", "/api/estimates/EST-2026-0417/ai-suggest", `{"action":"extract_pdf"}`, 409, "invalid_state"},
+		{"取り下げ", "POST", "/api/estimates/EST-2026-0417/withdraw", "", 200, ""},
+		{"初期化", "POST", "/api/demo/reset", "", 200, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec, body := do(t, h, tt.method, tt.path, tt.body)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.status, rec.Body)
+			}
+			if tt.code != "" {
+				if got := body["error"].(map[string]any)["code"]; got != tt.code {
+					t.Errorf("code = %v, want %s", got, tt.code)
+				}
+			}
+			if !strings.HasPrefix(rec.Header().Get("Server-Timing"), "app;dur=") {
+				t.Error("Server-Timing がない")
+			}
+		})
+	}
+}
+
+func TestSubmitRequiresExceptionReason(t *testing.T) {
+	h := newServer(t)
+	const path = "/api/estimates/EST-2026-0398/submit" // 粗利率23.7%
+	rec, body := do(t, h, "POST", path, `{"version":1}`)
+	if rec.Code != 422 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	e := body["error"].(map[string]any)
+	v := e["violations"].([]any)[0].(map[string]any)
+	f := e["fields"].([]any)[0].(map[string]any)
+	if e["code"] != "exception_reason_required" || v["rule"] != "margin_below_threshold" || f["field"] != "exceptionReason" {
+		t.Errorf("error = %v", e)
+	}
+	rec, body = do(t, h, "POST", path, `{"version":1,"exceptionReason":"継続取引のため"}`)
+	if rec.Code != 200 || body["status"] != "pending" || body["exceptionReason"] != "継続取引のため" {
+		t.Errorf("申請結果 = %d %v", rec.Code, body["status"])
+	}
+}
+
+func TestContentTypeAndSize(t *testing.T) {
+	h := newServer(t)
+	rec, _ := do(t, h, "POST", "/api/estimates", `{}`, "Content-Type", "text/plain")
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("status = %d", rec.Code)
+	}
+	rec, _ = do(t, h, "POST", "/api/estimates", `{"title":"`+strings.Repeat("a", maxBody)+`"}`)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d", rec.Code)
+	}
+}
+
+func TestCORS(t *testing.T) {
+	h := newServer(t)
+	rec, _ := do(t, h, "OPTIONS", "/api/estimates/EST-2026-0418", "", "Origin", origin, "Access-Control-Request-Method", "PUT")
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != origin || !strings.Contains(rec.Header().Get("Access-Control-Allow-Methods"), "PUT") {
+		t.Errorf("preflight = %d %v", rec.Code, rec.Header())
+	}
+	rec, _ = do(t, h, "GET", "/api/health", "", "Origin", origin)
+	if rec.Header().Get("Access-Control-Allow-Origin") != origin {
+		t.Error("許可したオリジンに応答ヘッダーがない")
+	}
+	rec, _ = do(t, h, "GET", "/api/health", "", "Origin", "https://evil.example")
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Error("許可していないオリジンに応答ヘッダーを付けている")
+	}
+}

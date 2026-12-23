@@ -1,0 +1,27 @@
+"use client";
+
+import { ApiLogDrawer } from "@/components/app/api-log-drawer";
+import { AppHeader } from "@/components/app/app-header";
+import { GuideTour } from "@/components/app/guide-tour";
+import { UnsavedGuard } from "@/components/app/unsaved-guard";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { logOpenStore } from "@/lib/app-state";
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const logOpen = logOpenStore.use();
+  return (
+    <TooltipProvider delayDuration={250}>
+      <div className="flex h-dvh flex-col">
+        <AppHeader />
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" id="scroll-root">
+          {children}
+        </div>
+        <ApiLogDrawer />
+      </div>
+      <GuideTour />
+      <UnsavedGuard />
+      <Toaster position="bottom-right" offset={{ bottom: logOpen ? 336 : 20, right: 20 }} mobileOffset={{ bottom: 16 }} />
+    </TooltipProvider>
+  );
+}
