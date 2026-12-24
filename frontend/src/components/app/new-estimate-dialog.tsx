@@ -78,7 +78,6 @@ export function NewEstimateDialog({ onClose }: { onClose: () => void }) {
           <FormRow label="案件名" id="new-title" error={err("title")} wide>
             <Input
               id="new-title"
-              autoFocus
               value={form.title}
               onChange={(e) => set({ title: e.target.value })}
               aria-invalid={!!err("title")}

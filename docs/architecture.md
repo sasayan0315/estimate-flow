@@ -206,7 +206,10 @@ async function save() {
 - **`--text-xs` や `--text-sm` を使わない理由**：Tailwind 自身の変数名です。上書きすると、shadcn/ui の部品の大きさまで変わります。
 - **高密度とゆったり**：`<html data-density>` で変数の値だけが切り替わります。寸法の変数を足すときは両方の値を書いてください。`density === "dense" ? … : …` のような分岐は部品に書きません。
 - **ステータスの色**：`patterns/tone.ts` の `tone`（`good`、`warn` など）で選びます。業務ごとの対応表は `estimate/badges.tsx` の `STATUS_TONE` のように1か所にまとめます。
+- **スマホとタッチ端末の入力欄**：`globals.css` が `input` `textarea` `select` をすべて16pxにします。16px未満だと、iOS Safari がフォーカスのたびに画面を拡大するためです。欄ごとの指定は要りません。指での拡大まで止まるので、`maximum-scale` は使わないでください。
 - **1つの表だけの列幅**：全体の変数にはせず、その表のCSSに置きます（`styles/estimate-lines.css` の `--col-*`）。
+
+**ダイアログのフォーカス**：開いた直後は、入力欄ではなくダイアログ本体に当たります（`ui/dialog.tsx`）。スマホで、開いただけでキーボードが出るのを防ぐためです。Tab で最初の欄へ進めます。中の入力欄に `autoFocus` を付けると、この動きが崩れます。
 
 ### 2.6 共通化の目安
 
@@ -262,6 +265,7 @@ APIを足すか変えたら、[`openapi.yaml`](openapi.yaml) も同じコミッ�
 | ステータスコードとJSONの形 | `handler/handler_test.go` |
 | 画面側の計算とエラーの分類 | `src/lib/*.test.ts` |
 | 利用者の操作、通信断や競合からの復帰 | `e2e/app.spec.ts`、`e2e/masters.spec.ts`。共通の準備は `e2e/fixtures.ts` |
+| スマホとタブレットでの入力（文字の大きさ、フォーカス、桁の隠れ） | `e2e/mobile.spec.ts`。入力欄のある画面やダイアログを足したら、ここにも足す |
 
 コミットの前に `make test`、画面や API を変えたら `make e2e` も実行します。
 
@@ -350,7 +354,7 @@ export function PurchaseListView() {
 - [ ] `service`：すべての更新操作が、古い `version` を 409 にする
 - [ ] `handler`：正常、422、409、404 を1つずつ
 - [ ] E2E：主な流れを1本。競合したときと通信が切れたときに、入力が残る
-- [ ] 画面：高密度とゆったりの両方、幅 390px と 1280px、キーボードだけでの操作
+- [ ] 画面：高密度とゆったりの両方、幅 390px と 1280px、タッチ操作、キーボードだけでの操作
 - [ ] README のAPI表と `openapi.yaml` を更新し、`make test` と `make e2e` を通す
 
 ---

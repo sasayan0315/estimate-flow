@@ -297,6 +297,20 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
   animation: cell-flash 2.8s ease-out;
 }
 
+/* 入力欄の文字が16pxになる環境（globals.css）に合わせ、桁が隠れない幅と高さにする */
+@media (pointer: coarse), (max-width: 767px) {
+  :root .grid-lines {
+    --name-input-height: 22px;
+    --spec-input-height: 20px;
+    --col-quantity: 66px;
+    --col-cost: 88px;
+    --col-price: 90px;
+  }
+  .cell {
+    padding: 0 4px;
+  }
+}
+
 /* スマホ：表をやめ、1行を1枚のカードにする */
 @media (max-width: 740px) {
   .grid-lines,
@@ -391,10 +405,10 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
     height: 34px;
   }
   .cell-text {
-    height: 24px;
+    height: 26px;
   }
   .cell-text.sub {
-    height: 20px;
+    height: 24px;
   }
   .row-op {
     width: 26px;

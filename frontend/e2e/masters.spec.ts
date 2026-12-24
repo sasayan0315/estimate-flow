@@ -273,6 +273,8 @@ test("キーボードだけで、タブの切り替えから編集まで行え�
   const edit = page.getByRole("button", { name: "昇降式デスクを編集" });
   await edit.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "商品の編集" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByLabel("商品名")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(edit).toBeFocused();

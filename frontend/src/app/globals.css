@@ -91,6 +91,19 @@
   }
 }
 
+/*
+ * iOS Safari は、文字が16px未満の入力欄にフォーカスすると画面を拡大し、戻さない。
+ * 指で拡大する操作は残したいので maximum-scale では止めず、スマホとタッチ端末でだけ入力欄を16pxにする。
+ * 欄ごとの文字サイズの指定に負けると再発するため、ここだけ !important を使う。
+ */
+@media (pointer: coarse), (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
