@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ApiError, toApiError } from "@/lib/api-client";
+import { ApiError, fileNameOf, toApiError } from "@/lib/api-client";
 
 test("失敗の種類から、利用者が次に取れる行動を決める", () => {
   const recovery = (status: number, code: string) => new ApiError(status, code, "").recovery;
@@ -15,4 +15,11 @@ test("失敗の種類から、利用者が次に取れる行動を決める", ()
 
 test("想定外の例外も、画面に出せる文言を持つ", () => {
   expect(toApiError(new TypeError("x is undefined"))).toMatchObject({ code: "unexpected", recovery: "fix" });
+});
+
+test("日本語のファイル名を Content-Disposition から読む", () => {
+  const encoded = encodeURIComponent("見積一覧_20260401.csv");
+  expect(fileNameOf(`attachment; filename="estimates.csv"; filename*=UTF-8''${encoded}`)).toBe("見積一覧_20260401.csv");
+  expect(fileNameOf('attachment; filename="estimates.csv"')).toBeNull();
+  expect(fileNameOf(null)).toBeNull();
 });

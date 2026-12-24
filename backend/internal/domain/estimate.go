@@ -27,6 +27,23 @@ var EditableStatuses = []Status{StatusDraft, StatusAIDraft}
 // Valid は定義済みの状態かどうか。APIから届いた文字列の検査に使う。
 func (s Status) Valid() bool { return slices.Contains(Statuses, s) }
 
+// Label は画面と同じ日本語名。CSVのように、人がそのまま読む出力で使う。
+func (s Status) Label() string {
+	switch s {
+	case StatusDraft:
+		return "作成中"
+	case StatusAIDraft:
+		return "AI下書き"
+	case StatusPending:
+		return "承認待ち"
+	case StatusApproved:
+		return "承認済"
+	case StatusSent:
+		return "顧客提出済"
+	}
+	return string(s)
+}
+
 // Locked は明細を編集できない状態かどうか。
 // 承認者が見ている金額と保存内容がずれないよう、申請した時点で編集を止める。
 func (s Status) Locked() bool { return !slices.Contains(EditableStatuses, s) }

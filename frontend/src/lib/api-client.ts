@@ -46,14 +46,15 @@ export function toApiError(e: unknown): ApiError {
 export const fieldMessage = (errors: FieldError[] | undefined, field: string) =>
   errors?.find((e) => e.field === field)?.message;
 
-/** Go API を呼び、結果を通信ログへ記録する。中断したリクエストは記録しない。 */
-export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** 送信と通信ログへの記録。失敗は ApiError にそろえる。中断したリクエストは記録しない。 */
+async function send(method: string, path: string, body?: unknown, signal?: AbortSignal) {
   const at = Date.now();
   const start = performance.now();
   const record = (status: number | null, response: unknown, serverMs: number | null = null) =>
     pushLog({ method, path, at, status, ms: performance.now() - start, serverMs, request: body, response });
 
   let res: Response;
+  let blob: Blob;
   let text: string;
   try {
     res = await fetch(BASE + path, {
@@ -63,23 +64,24 @@ export async function request<T>(method: string, path: string, body?: unknown, s
       headers: body === undefined ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    text = await res.text();
+    blob = await res.blob();
+    text = await blob.text();
   } catch (e) {
     if (signal?.aborted) throw e;
     record(null, { error: "network" });
     throw new ApiError(0, "network", UNREACHABLE);
   }
 
-  let json: unknown = null;
+  let json: unknown = null; // JSON の null を返すAPIはないので、null は「JSONではない」を表す
   try {
     json = JSON.parse(text);
   } catch {
-    // プロキシ先が落ちていると JSON 以外が返る。下でエラーとして扱う。
+    // CSV のほか、プロキシ先が落ちているときも JSON 以外が返る。どちらかは呼び出し側で見分ける。
   }
   const dur = /dur=([\d.]+)/.exec(res.headers.get("Server-Timing") ?? "");
-  record(res.status, json ?? text.slice(0, 500), dur ? Number(dur[1]) : null);
+  record(res.status, json ?? text, dur ? Number(dur[1]) : null);
 
-  if (!res.ok || json === null) {
+  if (!res.ok) {
     const err = (
       json as { error?: { code: string; message: string; fields?: FieldError[]; violations?: Violation[] } } | null
     )?.error;
@@ -87,7 +89,36 @@ export async function request<T>(method: string, path: string, body?: unknown, s
       ? new ApiError(res.status, err.code, err.message, err.fields, err.violations)
       : new ApiError(res.status, "network", UNREACHABLE);
   }
+  return { res, blob, json };
+}
+
+/** Go API を呼び、JSONの応答を返す。 */
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const { res, json } = await send(method, path, body, signal);
+  if (json === null) throw new ApiError(res.status, "network", UNREACHABLE);
   return json as T;
+}
+
+export interface DownloadedFile {
+  name: string;
+  /** サーバーが返したバイト列のまま。文字列にすると先頭の BOM が消え、Excel で文字化けする */
+  blob: Blob;
+}
+
+/**
+ * ファイルを受け取る。リンクで直接開かず fetch で取るのは、失敗を画面に出し、通信ログにも残すため。
+ * type は期待する Content-Type。中継先のエラー画面などを、ファイルとして保存しないよう確かめる。
+ */
+export async function download(path: string, type: string): Promise<DownloadedFile> {
+  const { res, blob } = await send("GET", path);
+  if (!res.headers.get("Content-Type")?.startsWith(type)) throw new ApiError(res.status, "network", UNREACHABLE);
+  return { name: fileNameOf(res.headers.get("Content-Disposition")) ?? "download", blob };
+}
+
+/** Content-Disposition の filename*（日本語のファイル名）を読む。 */
+export function fileNameOf(disposition: string | null): string | null {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? "")?.[1];
+  return encoded ? decodeURIComponent(encoded) : null;
 }
 
 /** ローカルAPIは数ミリ秒で返るため、処理中の表示が読める最短時間を確保する。 */

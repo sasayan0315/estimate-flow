@@ -1,4 +1,4 @@
-import { request } from "@/lib/api-client";
+import { download, request } from "@/lib/api-client";
 import type {
   AIAction,
   AIResult,
@@ -95,6 +95,8 @@ export const api = {
   /** query は toQuery（lib/list-filter.ts）が作る。画面のURLと同じ項目名にそろえている。 */
   list: (query: string, signal?: AbortSignal) =>
     request<EstimateList>("GET", `/api/estimates${query && `?${query}`}`, undefined, signal),
+  /** query は toExportQuery が作る。一覧と同じ条件の全件が返る。 */
+  exportCsv: (query: string) => download(`/api/estimates/export.csv${query && `?${query}`}`, "text/csv"),
   get: (id: string, signal?: AbortSignal) => request<Estimate>("GET", at(id), undefined, signal),
   create: (input: NewEstimate) => request<Estimate>("POST", "/api/estimates", input),
   save: (id: string, version: number, draft: EstimateDraft) =>

@@ -51,7 +51,7 @@ func cors(origins []string, next http.Handler) http.Handler {
 		allowed := origin != "" && slices.Contains(origins, origin)
 		if allowed {
 			h.Set("Access-Control-Allow-Origin", origin)
-			h.Set("Access-Control-Expose-Headers", "Server-Timing, Location")
+			h.Set("Access-Control-Expose-Headers", "Server-Timing, Location, Content-Disposition")
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			if allowed {

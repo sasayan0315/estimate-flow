@@ -57,21 +57,21 @@ type ListResult struct {
 }
 
 // sortKeys は並べ替えの比較関数。粗利率を計算できない見積は最も低いものとして扱う。
-var sortKeys = map[string]func(a, b Summary) int{
-	"id":        func(a, b Summary) int { return cmp.Compare(a.ID, b.ID) },
-	"updatedAt": func(a, b Summary) int { return a.UpdatedAt.Compare(b.UpdatedAt) },
-	"subtotal":  func(a, b Summary) int { return cmp.Compare(a.Subtotal, b.Subtotal) },
-	"margin":    func(a, b Summary) int { return cmp.Compare(marginOrLowest(a), marginOrLowest(b)) },
+var sortKeys = map[string]func(a, b domain.Estimate) int{
+	"id":        func(a, b domain.Estimate) int { return cmp.Compare(a.ID, b.ID) },
+	"updatedAt": func(a, b domain.Estimate) int { return a.UpdatedAt.Compare(b.UpdatedAt) },
+	"subtotal":  func(a, b domain.Estimate) int { return cmp.Compare(a.Totals.Subtotal, b.Totals.Subtotal) },
+	"margin":    func(a, b domain.Estimate) int { return cmp.Compare(marginOrLowest(a), marginOrLowest(b)) },
 }
 
-func marginOrLowest(s Summary) float64 {
-	if s.Margin == nil {
+func marginOrLowest(e domain.Estimate) float64 {
+	if e.Totals.Margin == nil {
 		return -1e9
 	}
-	return *s.Margin
+	return *e.Totals.Margin
 }
 
-// List は絞り込み、並べ替えたうえで1ページ分を返す。検索語は空白区切りのAND。
+// List は絞り込み、並べ替えたうえで1ページ分を返す。
 // 絞り込みで件数が減ったときに空のページを見せないよう、範囲外のページは最後のページに寄せる。
 func (s *Service) List(q ListQuery) (ListResult, error) {
 	if q.Page == 0 {
@@ -80,54 +80,82 @@ func (s *Service) List(q ListQuery) (ListResult, error) {
 	if q.PerPage == 0 {
 		q.PerPage = defaultPerPage
 	}
-	if q.Sort == "" {
-		q.Sort = defaultSort
-	}
-	compare, ok := sortKeys[strings.TrimPrefix(q.Sort, "-")]
-	var errs []domain.FieldError
-	add := func(field, msg string) {
-		errs = append(errs, domain.FieldError{Field: field, Code: "invalid", Message: msg})
-	}
-	if q.Status != "" && !q.Status.Valid() {
-		add("status", "ステータスの指定が正しくありません")
-	}
-	if !ok {
-		add("sort", "並び替えの指定が正しくありません")
-	}
+	errs := q.checkConditions()
 	if q.Page < 1 {
-		add("page", "ページは1以上で指定してください")
+		errs = append(errs, badCondition("page", "ページは1以上で指定してください"))
 	}
 	if q.PerPage < 1 || q.PerPage > maxPerPage {
-		add("perPage", "1ページの件数は1〜100で指定してください")
-	}
-	if q.MinAmount != nil && q.MaxAmount != nil && *q.MinAmount > *q.MaxAmount {
-		add("minAmount", "金額の最小は最大以下にしてください")
+		errs = append(errs, badCondition("perPage", "1ページの件数は1〜100で指定してください"))
 	}
 	if len(errs) > 0 {
 		return ListResult{}, &ValidationError{Fields: errs}
 	}
 
-	res := ListResult{PerPage: q.PerPage, StatusCounts: map[string]int{"all": 0}}
+	matched, counts := s.search(q)
+	res := ListResult{Items: []Summary{}, Total: len(matched), PerPage: q.PerPage, StatusCounts: counts}
+	for _, e := range matched {
+		res.SubtotalSum += e.Totals.Subtotal
+	}
+	res.TotalPages = max(1, (res.Total+q.PerPage-1)/q.PerPage)
+	res.Page = min(q.Page, res.TotalPages)
+	from := (res.Page - 1) * q.PerPage
+	for _, e := range matched[from:min(from+q.PerPage, res.Total)] {
+		res.Items = append(res.Items, summarize(e))
+	}
+	return res, nil
+}
+
+// Export は一覧と同じ条件に合う見積を、同じ並び順で全件返す。Page と PerPage は使わない。
+func (s *Service) Export(q ListQuery) ([]domain.Estimate, error) {
+	if errs := q.checkConditions(); len(errs) > 0 {
+		return nil, &ValidationError{Fields: errs}
+	}
+	matched, _ := s.search(q)
+	return matched, nil
+}
+
+func badCondition(field, msg string) domain.FieldError {
+	return domain.FieldError{Field: field, Code: "invalid", Message: msg}
+}
+
+// checkConditions は、絞り込みと並べ替えの指定を確かめる。
+func (q ListQuery) checkConditions() []domain.FieldError {
+	var errs []domain.FieldError
+	if q.Status != "" && !q.Status.Valid() {
+		errs = append(errs, badCondition("status", "ステータスの指定が正しくありません"))
+	}
+	if _, ok := sortKeys[strings.TrimPrefix(q.Sort, "-")]; q.Sort != "" && !ok {
+		errs = append(errs, badCondition("sort", "並び替えの指定が正しくありません"))
+	}
+	if q.MinAmount != nil && q.MaxAmount != nil && *q.MinAmount > *q.MaxAmount {
+		errs = append(errs, badCondition("minAmount", "金額の最小は最大以下にしてください"))
+	}
+	return errs
+}
+
+// search は条件に合う全件を並べ替えて返す。検索語は空白区切りのAND。
+// 一覧とCSVで結果がずれないよう、どちらもここを通す。条件は checkConditions で確かめておくこと。
+// counts はステータス以外の条件に合う件数（ステータスごとと all）。
+func (s *Service) search(q ListQuery) (matched []domain.Estimate, counts map[string]int) {
+	counts = map[string]int{"all": 0}
 	for _, st := range domain.Statuses {
-		res.StatusCounts[string(st)] = 0
+		counts[string(st)] = 0
 	}
 	terms := strings.Fields(normalize(q.Q))
-	matched := []Summary{}
 	for _, e := range s.repo.List() {
 		if !matchesQuery(e, terms, q) {
 			continue
 		}
-		res.StatusCounts["all"]++
-		res.StatusCounts[string(e.Status)]++
-		if q.Status != "" && e.Status != q.Status {
-			continue
+		counts["all"]++
+		counts[string(e.Status)]++
+		if q.Status == "" || e.Status == q.Status {
+			matched = append(matched, e)
 		}
-		matched = append(matched, summarize(e))
-		res.SubtotalSum += e.Totals.Subtotal
 	}
 
-	desc := strings.HasPrefix(q.Sort, "-")
-	slices.SortFunc(matched, func(a, b Summary) int {
+	sort := cmp.Or(q.Sort, defaultSort)
+	compare, desc := sortKeys[strings.TrimPrefix(sort, "-")], strings.HasPrefix(sort, "-")
+	slices.SortFunc(matched, func(a, b domain.Estimate) int {
 		c := compare(a, b)
 		if desc {
 			c = -c
@@ -135,13 +163,7 @@ func (s *Service) List(q ListQuery) (ListResult, error) {
 		// 同じ値の順番が揺れると、ページをまたいで重複や抜けが出る。番号で必ず決める。
 		return cmp.Or(c, cmp.Compare(b.ID, a.ID))
 	})
-
-	res.Total = len(matched)
-	res.TotalPages = max(1, (res.Total+q.PerPage-1)/q.PerPage)
-	res.Page = min(q.Page, res.TotalPages)
-	from := (res.Page - 1) * q.PerPage
-	res.Items = matched[from:min(from+q.PerPage, res.Total)]
-	return res, nil
+	return matched, counts
 }
 
 func matchesQuery(e domain.Estimate, terms []string, q ListQuery) bool {

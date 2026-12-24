@@ -123,7 +123,13 @@ function Detail({
         tabIndex={0}
         className="min-h-0 flex-1 overflow-auto p-3 font-mono text-[11.5px] leading-[1.55] focus-visible:-outline-offset-2 focus-visible:outline-emerald-400"
       >
-        {body === undefined ? <span className="text-slate-500">（ボディなし）</span> : <Json value={body} />}
+        {body === undefined ? (
+          <span className="text-slate-500">（ボディなし）</span>
+        ) : typeof body === "string" ? (
+          <Truncated text={body} />
+        ) : (
+          <Json value={body} />
+        )}
       </pre>
     </div>
   );
@@ -131,6 +137,21 @@ function Detail({
 
 const MAX_CHARS = 30_000;
 const TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+
+/** JSON以外の応答（CSVなど）。改行も含め、届いたまま見せる。 */
+function Truncated({ text }: { text: string }) {
+  return (
+    <>
+      {text.slice(0, MAX_CHARS)}
+      <Rest length={text.length} />
+    </>
+  );
+}
+
+function Rest({ length }: { length: number }) {
+  if (length <= MAX_CHARS) return null;
+  return <span className="text-slate-500">{`\n… 残り ${(length - MAX_CHARS).toLocaleString()} 文字を省略`}</span>;
+}
 
 /** 整形したJSONに色を付ける。HTMLを組み立てず、要素として描画する。 */
 function Json({ value }: { value: unknown }) {
@@ -150,12 +171,10 @@ function Json({ value }: { value: unknown }) {
     last = m.index + m[0].length;
   }
   out.push(text.slice(last));
-  if (full.length > MAX_CHARS)
-    out.push(
-      <span
-        key="more"
-        className="text-slate-500"
-      >{`\n… 残り ${(full.length - MAX_CHARS).toLocaleString()} 文字を省略`}</span>,
-    );
-  return <>{out}</>;
+  return (
+    <>
+      {out}
+      <Rest length={full.length} />
+    </>
+  );
 }

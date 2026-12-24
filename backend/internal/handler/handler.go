@@ -45,6 +45,7 @@ func New(svc *service.Service, log *slog.Logger, origins []string) http.Handler 
 	mux.HandleFunc("GET /api/dashboard", h.dashboard)
 	mux.HandleFunc("GET /api/estimates", h.list)
 	mux.HandleFunc("POST /api/estimates", onCreate("/api/estimates/", svc.Create, func(e domain.Estimate) string { return e.ID }))
+	mux.HandleFunc("GET /api/estimates/export.csv", h.exportCSV) // {id} より具体的なので、こちらが先に選ばれる
 	mux.HandleFunc("GET /api/estimates/{id}", onGet(svc.Get))
 	mux.HandleFunc("PUT /api/estimates/{id}", onResource(svc.Save))
 	mux.HandleFunc("POST /api/estimates/{id}/ai-suggest", onResource(svc.Suggest))

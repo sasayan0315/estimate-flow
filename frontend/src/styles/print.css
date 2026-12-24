@@ -2,7 +2,13 @@
 @media print {
   @page {
     size: A4;
-    margin: 14mm;
+    margin: 12mm; /* estimate-sheet.css の --page-margin と同じ値にする */
+    /* 複数枚になったときに順番が分かるようにする。対応していないブラウザでは何も出ない */
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-size: 9px;
+      color: #526077;
+    }
   }
   body {
     background: #fff;
@@ -31,10 +37,25 @@
     background: #fff !important;
   }
   .sheet {
+    width: auto !important;
+    min-height: 0 !important; /* 用紙の高さを指定したままだと、余白の分だけ2枚目にはみ出す */
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
+  }
+  /* 改ページ：見出しは各ページに繰り返し、1行と、合計・備考のまとまりは途中で切らない */
+  .sheet thead {
+    display: table-header-group;
+  }
+  .sheet tr,
+  .sheet-head,
+  .sheet-total,
+  .sheet-foot {
+    break-inside: avoid;
+  }
+  .sheet-category {
+    break-after: avoid; /* 分類の見出しだけがページの最後に残らないようにする */
   }
   .sheet-scroll {
     overflow: visible !important;

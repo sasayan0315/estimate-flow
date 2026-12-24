@@ -76,6 +76,10 @@ test("openapi.yaml：すべてのAPIの実際の応答が、定義と一致す�
 
   await check("GET", estimates, 200);
   await check("GET", estimates, 422, "", undefined, "?page=0");
+  const csv = await request.get(`${estimates}/export.csv`);
+  const definition = spec.paths[`${estimates}/export.csv`] as { get: { responses: Record<string, { content: Json }> } };
+  expect(Object.keys(definition.get.responses["200"].content)).toEqual([csv.headers()["content-type"].split(";")[0]]);
+  await check("GET", `${estimates}/export.csv`, 422, "", undefined, "?status=x");
   const dates = { issueDate: "2026-04-01", validUntil: "2026-04-30" };
   const refs = { customerId: "C001", assigneeId: "U01" };
   const created = await check("POST", estimates, 201, "", { title: "新規", kind: "office", ...refs, ...dates });

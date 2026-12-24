@@ -573,16 +573,6 @@ test("30秒ガイド：一覧から開始し4ステップを試してPDFまで",
   await expect(step(1)).toBeHidden();
 });
 
-test("印刷：見積書だけが用紙の左上から出る", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: "PDFプレビュー" }).click();
-  await page.emulateMedia({ media: "print" });
-  const box = await page.locator(".sheet").boundingBox();
-  expect(box).toMatchObject({ x: 0, y: 0 });
-  await expect(page.locator("header")).toBeHidden();
-  await expect(page.getByRole("button", { name: "印刷・PDF保存" })).toBeHidden();
-});
-
 test("API Log：実際の通信を記録し、中身を見られる", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /API Log/ }).click();

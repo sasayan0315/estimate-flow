@@ -51,6 +51,14 @@ export function toQuery(f: ListFilter, forApi = false): string {
   return p.toString();
 }
 
+/** CSV出力の条件。いま見ているページに限らず全件を出すので、ページの指定だけを外す。 */
+export function toExportQuery(f: ListFilter): string {
+  const p = new URLSearchParams(toQuery(f, true));
+  p.delete("page");
+  p.delete("perPage");
+  return p.toString();
+}
+
 /** URLから条件を読む。手で書き換えられた値は、読めるものだけを使う。 */
 export function parseQuery(search: string): ListFilter {
   const p = new URLSearchParams(search);

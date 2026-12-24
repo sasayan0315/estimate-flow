@@ -252,32 +252,12 @@ paths:
       tags: [estimates]
       summary: 見積の検索
       parameters:
-        - name: q
-          in: query
-          description: 番号・案件名・取引先・担当者。空白区切りはAND
-          schema: { type: string }
-        - name: status
-          in: query
-          schema: { $ref: "#/components/schemas/Status" }
-        - name: assignee
-          in: query
-          description: 担当者の番号
-          schema: { type: string, examples: [U01] }
-        - name: minAmount
-          in: query
-          description: 税抜の見積金額の下限
-          schema: { type: integer, minimum: 0 }
-        - name: maxAmount
-          in: query
-          description: 税抜の見積金額の上限
-          schema: { type: integer, minimum: 0 }
-        - name: sort
-          in: query
-          description: 先頭の `-` は降順
-          schema:
-            type: string
-            enum: [updatedAt, -updatedAt, subtotal, -subtotal, margin, -margin, id, -id]
-            default: -updatedAt
+        - $ref: "#/components/parameters/EstimateQ"
+        - $ref: "#/components/parameters/EstimateStatus"
+        - $ref: "#/components/parameters/EstimateAssignee"
+        - $ref: "#/components/parameters/MinAmount"
+        - $ref: "#/components/parameters/MaxAmount"
+        - $ref: "#/components/parameters/EstimateSort"
         - name: page
           in: query
           description: 範囲を超えると最後のページを返す
@@ -313,6 +293,34 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         default: { $ref: "#/components/responses/Error" }
+
+  /api/estimates/export.csv:
+    get:
+      operationId: exportEstimatesCsv
+      tags: [estimates]
+      summary: 見積の検索結果をCSVで出力（全件）
+      description: |
+        条件と並び順は `GET /api/estimates` と同じです。ページには分けず、条件に合う全件を返します。`page` と `perPage` は付いていても無視します。
+
+        日本語版の Excel でそのまま開けるよう、BOM付きのUTF-8、改行はCRLFです。`=` `+` `-` `@`（全角を含む）などで始まる文字の列は、数式として実行されないよう先頭に `'` を付けます。
+      parameters:
+        - $ref: "#/components/parameters/EstimateQ"
+        - $ref: "#/components/parameters/EstimateStatus"
+        - $ref: "#/components/parameters/EstimateAssignee"
+        - $ref: "#/components/parameters/MinAmount"
+        - $ref: "#/components/parameters/MaxAmount"
+        - $ref: "#/components/parameters/EstimateSort"
+      responses:
+        "200":
+          description: 1行目が見出しのCSV。日時は日本時間
+          headers:
+            Content-Disposition:
+              description: 保存するときのファイル名（例：見積一覧_20260401.csv）
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string }
+        "422": { $ref: "#/components/responses/Unprocessable" }
 
   /api/estimates/{id}:
     parameters:
@@ -484,6 +492,38 @@ paths:
 
 components:
   parameters:
+    EstimateQ:
+      name: q
+      in: query
+      description: 番号・案件名・取引先・担当者。空白区切りはAND
+      schema: { type: string }
+    EstimateStatus:
+      name: status
+      in: query
+      schema: { $ref: "#/components/schemas/Status" }
+    EstimateAssignee:
+      name: assignee
+      in: query
+      description: 担当者の番号
+      schema: { type: string, examples: [U01] }
+    MinAmount:
+      name: minAmount
+      in: query
+      description: 税抜の見積金額の下限
+      schema: { type: integer, minimum: 0 }
+    MaxAmount:
+      name: maxAmount
+      in: query
+      description: 税抜の見積金額の上限
+      schema: { type: integer, minimum: 0 }
+    EstimateSort:
+      name: sort
+      in: query
+      description: 先頭の `-` は降順
+      schema:
+        type: string
+        enum: [updatedAt, -updatedAt, subtotal, -subtotal, margin, -margin, id, -id]
+        default: -updatedAt
     EstimateId:
       name: id
       in: path

@@ -3,22 +3,33 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Download } from "lucide-react";
+import { toast } from "sonner";
 import { WelcomeCard } from "@/components/app/welcome-card";
 import { EstimateStatusBadge } from "@/components/estimate/badges";
 import { SearchBox } from "@/components/form/search-box";
 import { ListConditions } from "@/components/list/list-conditions";
 import { ListPager } from "@/components/list/list-pager";
+import { FailureNotice } from "@/components/patterns/failure-notice";
 import { MarginBar } from "@/components/patterns/margin-bar";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/patterns/page-state";
 import { Button } from "@/components/ui/button";
 import { useApiQuery } from "@/hooks/use-api-query";
+import { useMutation } from "@/hooks/use-mutation";
 import { api } from "@/lib/api";
 import { showDateTime } from "@/lib/dates";
 import { marginTone, STATUS_LABEL, STATUSES } from "@/lib/estimate";
 import { pct, yen } from "@/lib/format";
-import { DEFAULT_FILTER, listFilterStore, syncFilterFromUrl, toQuery, updateFilter } from "@/lib/list-filter";
+import {
+  DEFAULT_FILTER,
+  listFilterStore,
+  syncFilterFromUrl,
+  toExportQuery,
+  toQuery,
+  updateFilter,
+} from "@/lib/list-filter";
+import { saveFile } from "@/lib/save-file";
 import type { EstimateSummary, Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +47,14 @@ export function EstimateListView() {
   // 文字の入力中は、1文字ごとに送らず打ち終わりを待つ。
   const query = toQuery(filter, true);
   const { data, error, reload } = useApiQuery(query, (signal) => api.list(query, signal), { delayMs: q ? 200 : 0 });
+
+  const { run, busy: exporting, failure, dismiss } = useMutation();
+  async function exportCsv() {
+    const file = await run(() => api.exportCsv(toExportQuery(listFilterStore.get())), { retry: exportCsv });
+    if (!file) return;
+    saveFile(file);
+    toast.success("CSVを出力しました", { description: file.name });
+  }
 
   const items = data?.items;
   const conditions = (filter.minAmount !== null || filter.maxAmount !== null ? 1 : 0) + (filter.assignee ? 1 : 0);
@@ -109,10 +128,26 @@ export function EstimateListView() {
           )}
           <ChevronDown className={cn("size-3.5 transition-transform", detailOpen && "rotate-180")} />
         </button>
+        <Button
+          variant="outline"
+          className="-ml-3"
+          title="いまの条件に合う見積を、すべてのページ分まとめてCSVに出力します"
+          disabled={!data?.total}
+          loading={exporting}
+          onClick={exportCsv}
+        >
+          {!exporting && <Download />}
+          CSV出力
+        </Button>
       </PageHeader>
 
       <div className="page flex min-h-0 flex-1 flex-col">
         <WelcomeCard />
+        {failure && (
+          <div className="mx-(--space-page) mt-(--space-gap) flex-none">
+            <FailureNotice failure={failure} busy={exporting} onDismiss={dismiss} />
+          </div>
+        )}
 
         <div className="panel mx-(--space-page) mt-(--space-gap) min-h-0 flex-1 overflow-auto">
           {error ? (

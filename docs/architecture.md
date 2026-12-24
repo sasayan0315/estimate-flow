@@ -50,7 +50,7 @@ flowchart TB
 
 | 層 | 書くこと | 書かないこと |
 | --- | --- | --- |
-| `handler` | JSONの読み書き、エラーとHTTPステータスの対応（`respond` の1か所） | 業務の判断 |
+| `handler` | JSONの読み書き、CSVの組み立て、エラーとHTTPステータスの対応（`respond` の1か所） | 業務の判断 |
 | `service` | 「保存する」「申請する」といった操作1つ分の手順。版と状態の確認 | HTTPのこと、金額の計算式 |
 | `domain` | 金額・粗利の計算、入力検証、承認ルール。引数だけで結果が決まる関数 | 時計、保管先、通信 |
 | `store` | 保管、採番、ロック、架空データ | 業務のルール |
@@ -256,7 +256,22 @@ APIを足すか変えたら、[`openapi.yaml`](openapi.yaml) も同じコミッ�
 | YAMLの誤り、切れた `$ref`、Goのルートとの過不足 | `src/lib/openapi.test.ts`（`make test` と CI） |
 | 実際の応答と定義のずれ（項目の不足・余分、型の違い） | `e2e/openapi.spec.ts`（`make e2e`） |
 
-### 2.9 テスト
+### 2.9 CSVと見積書
+
+**CSV**は `handler/csv.go` で組み立てます。
+
+- 対象と並び順は、一覧と同じ `service` の `search` で決めます。絞り込みの条件を足すときは、ここに足せば両方に効きます。
+- 利用者が入力した文字の列は、必ず `csvText` を通します。先頭が `=` などのセルは、Excel で開いただけで数式として実行されるためです。数値の列には通しません。文字列になり、集計できなくなります。
+- 画面では `api-client.ts` の `download` で受け取り、`save-file.ts` で保存します。応答を文字列にすると BOM が消えるので、受け取ったバイト列のまま保存します。
+
+**見積書**の内容は `estimate-sheet.tsx`、見た目は `estimate-sheet.css`、印刷の制御は `print.css` にあります。
+
+- 顧客に渡すものなので、原価・粗利・根拠などの社内の情報を足さないでください。
+- 発行元・角印・支払条件・備考は `lib/issuer.ts` の固定値です。
+- 紙の余白は、`print.css` の `@page` と `estimate-sheet.css` の `--page-margin` を同じ値にします。
+- PDFのファイル名はページの題名で決まるため、プレビューを開いている間だけ題名を変えています。
+
+### 2.10 テスト
 
 | 確かめたいこと | 書く場所 |
 | --- | --- |
@@ -265,6 +280,7 @@ APIを足すか変えたら、[`openapi.yaml`](openapi.yaml) も同じコミッ�
 | ステータスコードとJSONの形 | `handler/handler_test.go` |
 | 画面側の計算とエラーの分類 | `src/lib/*.test.ts` |
 | 利用者の操作、通信断や競合からの復帰 | `e2e/app.spec.ts`、`e2e/masters.spec.ts`。共通の準備は `e2e/fixtures.ts` |
+| CSVの中身、見積書の項目と印刷の枚数 | `e2e/output.spec.ts`。文字の無害化は `handler/csv_test.go` |
 | スマホとタブレットでの入力（文字の大きさ、フォーカス、桁の隠れ） | `e2e/mobile.spec.ts`。入力欄のある画面やダイアログを足したら、ここにも足す |
 
 コミットの前に `make test`、画面や API を変えたら `make e2e` も実行します。

@@ -1,0 +1,242 @@
+/*
+ * 顧客に渡す見積書（A4縦）。画面のプレビューと印刷で同じ見た目にする。
+ * 紙に出すものなので、表示密度の変数は使わず、寸法と色をここで固定する。
+ */
+.sheet {
+  --ink: #1b2433;
+  --rule: #b9c2cf;
+  --band: #eef2f7;
+  --accent-ink: #23405f;
+  --seal: #c8322b;
+  --page-margin: 12mm; /* print.css の @page と同じ値にする */
+  width: 210mm;
+  min-height: 297mm;
+  margin: 20px auto;
+  padding: var(--page-margin);
+  border: 1px solid var(--rule);
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 0.12);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+  /* 背景色の印刷を省くブラウザでも、帯と角印を出す */
+  print-color-adjust: exact;
+}
+.sheet-title {
+  margin-bottom: 18px;
+  padding-bottom: 6px;
+  border-bottom: 3px double var(--accent-ink);
+  text-align: center;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em; /* 最後の字間の分だけ左に寄るのを戻す */
+}
+
+/* 宛先と発行元 */
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 28px;
+}
+.sheet-to {
+  flex: 1;
+  min-width: 0;
+}
+.sheet-from {
+  flex: none;
+  width: 292px;
+}
+.sheet-customer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sheet-customer span:last-child {
+  flex: none;
+  font-size: 14px;
+}
+.sheet-facts {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 2px 8px;
+}
+.sheet-facts dt {
+  color: #526077;
+}
+.sheet-facts dd {
+  overflow-wrap: anywhere;
+}
+.sheet-issuer {
+  position: relative;
+  margin-top: 12px;
+  font-style: normal;
+}
+/* 角印。実際の書類と同じく、社名の末尾に少し重ねる */
+.sheet-seal {
+  position: absolute;
+  top: -8px;
+  right: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border: 2.5px solid var(--seal);
+  border-radius: 4px;
+  color: var(--seal);
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 18px;
+  opacity: 0.85;
+}
+.sheet-seal span {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* 合計金額の帯 */
+.sheet-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0 14px;
+  padding: 6px 16px;
+  border-left: 5px solid var(--accent-ink);
+  background: var(--band);
+  font-size: 14px;
+  font-weight: 600;
+}
+.sheet-total b {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* 明細 */
+.sheet-lines,
+.sheet-sums {
+  width: 100%;
+  border-collapse: collapse;
+  line-height: 1.45;
+}
+.sheet .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.sheet-lines th,
+.sheet-lines td {
+  padding: 3px 7px;
+  border: 1px solid var(--rule);
+}
+.sheet-lines thead th {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: #fff;
+  text-align: center;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sheet-category > * {
+  background: var(--band);
+  text-align: left;
+  font-weight: 600;
+}
+.sheet-name {
+  overflow-wrap: anywhere;
+}
+.sheet-name small {
+  display: block;
+  color: #526077;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+/* 合計・お支払条件・備考 */
+.sheet-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 12px;
+}
+.sheet-sums {
+  flex: none;
+  width: 268px;
+}
+.sheet-sums th,
+.sheet-sums td {
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+}
+.sheet-sums th {
+  background: var(--band);
+  text-align: left;
+  font-weight: 400;
+}
+.sheet-sums tr:last-child > * {
+  border-top: 2px solid var(--accent-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.sheet-notes {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--rule);
+}
+.sheet-notes section {
+  padding: 6px 12px;
+  font-size: 11px;
+}
+.sheet-notes section + section {
+  border-top: 1px solid var(--rule);
+}
+.sheet-notes h3 {
+  margin-bottom: 2px;
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 用紙の幅が入らない画面では、読みやすさを優先して1列に組み替える。印刷には影響させない */
+@media screen and (max-width: 860px) {
+  .sheet {
+    width: auto;
+    min-height: 0;
+    margin: 12px;
+    padding: 20px 14px;
+  }
+}
+@media screen and (max-width: 640px) {
+  .sheet-head {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .sheet-from {
+    width: 100%;
+  }
+  .sheet-total b {
+    font-size: 20px;
+  }
+  .sheet-lines th,
+  .sheet-lines td {
+    padding: 4px;
+    font-size: 11px;
+  }
+  .sheet-foot {
+    flex-direction: column-reverse; /* 狭い画面では、先に合計を見せる */
+    align-items: stretch;
+  }
+  .sheet-sums {
+    width: 100%;
+  }
+}
