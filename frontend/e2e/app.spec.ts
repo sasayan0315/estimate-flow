@@ -195,7 +195,7 @@ test("AIの処理中に手で直した単価は上書きしない", async ({ pag
   await expect(cell(page, "L09", "unitPrice")).toHaveValue("300,000");
 });
 
-test("根拠バッジ：PDF資料の読取位置を開き、要確認を確認済みにする", async ({ page }) => {
+test("根拠：PDF資料の読取位置を開き、要確認を確認済みにする", async ({ page }) => {
   await open(page);
   await row(page, "L05")
     .getByRole("button", { name: /要確認/ })
@@ -468,7 +468,7 @@ test("AIの応答待ちで申請：遅れて届いた提案を反映しない", 
   await open(page);
   const release = await hold(page, "**/ai-suggest");
   await page.getByRole("button", { name: "サンプルPDF資料を読み込んで見積作成" }).click();
-  await expect(page.getByText("処理中", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("ai-busy")).toBeVisible();
   await page.getByRole("button", { name: "承認申請" }).click();
   await expect(page.getByTestId("chat-log")).toContainText("処理を中止しました");
   await page.getByRole("dialog", { name: "承認申請" }).getByRole("button", { name: "申請する" }).click();
@@ -506,7 +506,7 @@ test("AIの応答待ちでデモ初期化：初期状態のまま変わらない
   release();
   await page.waitForTimeout(1800);
   await expect(page.locator("tr.ln")).toHaveCount(10);
-  await expect(page.getByText("待機中")).toBeVisible();
+  await expect(page.getByTestId("ai-busy")).toHaveCount(0);
 });
 
 test("PDFプレビュー：開いている間に届いたAIの提案で、内容が変わらない", async ({ page }) => {
@@ -551,7 +551,7 @@ test("新規見積：検証・作成・空の明細へのPDF読み込み", async
 test("30秒ガイド：一覧から開始し4ステップを試してPDFまで", async ({ page }) => {
   await page.goto("/estimates");
   await expect(page.getByRole("dialog")).toHaveCount(0); // 自動では出さない
-  await page.getByRole("button", { name: "30秒ガイドで体験する（おすすめ）" }).click();
+  await page.getByRole("button", { name: "30秒ガイドで体験する" }).click();
   const step = (n: number) => page.getByRole("dialog", { name: `30秒ガイド ${n}/4` });
   await step(1).getByRole("button", { name: "PDF資料を読み込む" }).click();
   await expect(page.locator("tr.ln")).toHaveCount(12);
@@ -617,6 +617,23 @@ test("デモ初期化：新規作成した見積の画面からは一覧へ移�
   await expect(rows(page)).toHaveCount(10);
   await expect(page.getByText("見つかりません")).toHaveCount(0);
   await expect(page.getByTestId("dirty-badge")).toBeHidden();
+});
+
+test("初回の案内：合図は一度だけ動き、動きを減らす設定では動かない", async ({ page }) => {
+  const guide = page.getByRole("button", { name: "30秒ガイドで体験する" });
+  const animation = () => guide.evaluate((el) => getComputedStyle(el).animationName);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/estimates");
+  await expect(guide).toHaveAttribute("data-hint", "true");
+  expect(await animation()).toBe("none");
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await animation()).toBe("hint-once");
+  await expect(guide).not.toHaveAttribute("data-hint"); // 終わったら外れる
+  await page.getByRole("navigation", { name: "メイン" }).getByRole("link", { name: "ダッシュボード" }).click();
+  await expect(page.getByRole("heading", { name: "ダッシュボード" })).toBeAttached();
+  await expect(guide).toBeVisible();
+  await expect(guide).not.toHaveAttribute("data-hint");
 });
 
 test("初回の案内：閉じると再訪しても出ない・新規見積の入口", async ({ page }) => {

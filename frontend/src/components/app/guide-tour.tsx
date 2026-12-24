@@ -24,8 +24,8 @@ const STEPS: Step[] = [
     action: { label: "PDF資料を読み込む", run: (e) => e?.extract() },
   },
   {
-    title: "根拠バッジで出どころを確認",
-    body: "明細ごとに「PDF資料」「過去案件」などの印が付きます。押すと、資料の読取位置や過去単価との比較が右側に出ます。",
+    title: "根拠から出どころを確認",
+    body: "明細ごとに「PDF資料」「過去案件」などの根拠が付きます。押すと、資料の読取位置や過去単価との比較が右側に出ます。",
     targets: ["evidence"],
     action: { label: "根拠を開く", run: (e) => e?.openEvidence() },
   },

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, CircleAlert, Clock, UserRoundCheck } from "lucide-react";
+import { ChevronRight, Clock, UserRoundCheck } from "lucide-react";
 import { WelcomeCard } from "@/components/app/welcome-card";
 import { EstimateStatusBadge, STATUS_TONE } from "@/components/estimate/badges";
 import { KpiCard, KpiStrip, Unit } from "@/components/patterns/kpi-card";
@@ -216,12 +216,7 @@ function Attention({ item: a }: { item: AttentionItem }) {
   return (
     <Item id={a.id} title={a.title} sub={`${a.id}・${a.customerName}・${a.assigneeName}`}>
       <span className="flex items-center gap-1">
-        {a.checkCount > 0 && (
-          <span className="bd" data-kind="check">
-            <CircleAlert aria-hidden />
-            要確認 {a.checkCount}件
-          </span>
-        )}
+        {a.checkCount > 0 && <span className="bd">要確認 {a.checkCount}件</span>}
         <EstimateStatusBadge status={a.status} />
       </span>
       <span

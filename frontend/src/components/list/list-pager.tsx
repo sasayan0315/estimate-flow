@@ -5,7 +5,7 @@ import { PER_PAGE, updateFilter } from "@/lib/list-filter";
 import type { EstimateList } from "@/lib/types";
 
 const pageButton =
-  "flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-md border border-input bg-card px-1.5 text-(length:--text-data) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong disabled:pointer-events-none disabled:text-slate-400 disabled:shadow-none aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:font-semibold aria-[current=page]:text-white";
+  "flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-md border border-input bg-card px-1.5 text-(length:--text-data) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong disabled:pointer-events-none disabled:text-slate-400 disabled:shadow-none aria-[current=page]:border-primary aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-selected-foreground";
 
 /** 一覧の下端。件数の範囲、ページ送り、条件に合う全件の合計。見積は最大50件なので、ページ番号は省略しない。 */
 export function ListPager({ data: d }: { data: EstimateList }) {

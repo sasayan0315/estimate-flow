@@ -37,7 +37,7 @@ export function EvidencePane({
         data-testid="evidence"
         tabIndex={-1}
         aria-label="選んだ明細の根拠"
-        className="rounded-lg border border-assist-border bg-white p-3 outline-none"
+        className="-mx-2 rounded-md border border-transparent p-2 outline-none"
       >
         {l ? (
           <>
@@ -56,9 +56,7 @@ export function EvidencePane({
             )}
           </>
         ) : (
-          <p className="text-slate-600">
-            明細の「根拠」バッジを押すと、PDF資料の読取位置や単価の出どころをここに表示します。
-          </p>
+          <p className="text-slate-600">明細の「根拠」を押すと、ここに表示します。</p>
         )}
       </section>
 
@@ -69,7 +67,7 @@ export function EvidencePane({
             key={c.title}
             className="grid grid-cols-[42px_1fr_auto] items-center gap-x-2 border-b border-assist-line py-1.5 last:border-b-0"
           >
-            <b className="text-[15px] leading-tight text-good">
+            <b className="text-[15px] leading-tight">
               {c.similarity}
               <small className="text-[10.5px]">%</small>
             </b>
@@ -98,7 +96,7 @@ export function EvidencePane({
               <col className="w-[5em]" />
             </colgroup>
             <thead>
-              <tr className="bg-[#e6edf8] text-(length:--text-caption) text-[#43526a] [&>th]:px-1 [&>th]:py-0.5 [&>th]:font-semibold">
+              <tr className="bg-secondary text-(length:--text-caption) text-[#43526a] [&>th]:px-1 [&>th]:py-0.5 [&>th]:font-semibold">
                 <th className="text-left">品名</th>
                 <th className="text-right">今回</th>
                 <th className="text-right">過去平均</th>
@@ -142,7 +140,7 @@ function SpecExcerpt({ source: s }: { source: Source }) {
   );
   return (
     <figure className="my-2">
-      <div className="rounded border bg-white p-2.5 shadow-[inset_0_0_0_3px_#f8fafc]">
+      <div className="rounded border bg-white p-2.5">
         <div className="mb-2 flex justify-between">
           <i className="h-1.5 w-20 rounded bg-slate-400" />
           <i className="h-1 w-12 rounded bg-slate-300" />

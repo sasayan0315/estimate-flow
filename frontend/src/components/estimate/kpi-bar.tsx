@@ -31,7 +31,7 @@ function useAnimatedNumber(value: number) {
   return shown;
 }
 
-const MARGIN_HINT = { neutral: "", good: "目標達成", bad: "25%未満・例外承認" };
+const MARGIN_HINT = { neutral: "", good: "達成", bad: "25%未満・例外承認" };
 
 /** 編集中の合計。前回保存した値からの増減も出し、変更の影響をその場で分かるようにする。 */
 export function KpiBar({ totals: t, saved }: { totals: Totals; saved: Totals }) {
@@ -48,10 +48,10 @@ export function KpiBar({ totals: t, saved }: { totals: Totals; saved: Totals }) 
         tone={tone}
         note={
           <>
-            <span className={cn("font-semibold", TONE_TEXT[tone])}>
+            目標 {pct(MARGIN_TARGET)}
+            <span className={cn("ml-2 font-semibold", TONE_TEXT[tone])}>
               {tone === "warn" ? `あと${pt(MARGIN_TARGET - t.margin!)}` : MARGIN_HINT[tone]}
             </span>
-            <span className="ml-3 hidden xl:inline">目標 {pct(MARGIN_TARGET)}</span>
           </>
         }
       >

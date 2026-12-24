@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef } from "react";
-import { ArrowDown, ArrowUp, PencilLine, TrendingUp, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, PencilLine, X } from "lucide-react";
 import { SourceBadge } from "@/components/estimate/badges";
 import { ProductPicker, type LineChoice } from "@/components/estimate/product-picker";
 import { CellTip } from "@/components/form/cell-tip";
@@ -80,8 +80,6 @@ export function LinesTable({
     cells[cells.indexOf(el as HTMLInputElement) + dir]?.focus();
   }
 
-  // 申請後は、入力できる印と行の操作を出さず、品名に幅を回す。
-  const edit = !locked && <PencilLine className="mr-0.5 inline size-2.5 text-primary" aria-hidden="true" />;
   return (
     <div ref={body} onKeyDown={onKeyDown} className="min-h-0 flex-1 overflow-auto border-t" data-testid="lines">
       <table className="grid-lines">
@@ -104,11 +102,15 @@ export function LinesTable({
         <thead>
           <tr>
             <th className="pl-3!">No</th>
-            <th>{edit}品名・詳細</th>
-            <th className="num">{edit}数量</th>
+            <th>
+              品名・詳細
+              {/* 品名は1行の幅を優先して枠を出さないため、直せることを印で示す */}
+              {!locked && <PencilLine className="ml-1 inline size-2.5" aria-hidden="true" />}
+            </th>
+            <th className="num">数量</th>
             <th className="ctr">単位</th>
-            <th className="num">{edit}原価単価</th>
-            <th className="num">{edit}売価単価</th>
+            <th className="num">原価単価</th>
+            <th className="num">売価単価</th>
             <th className="num">金額</th>
             <th className="num">粗利率</th>
             <th className="ctr">根拠</th>
@@ -263,19 +265,17 @@ const LineRow = memo(function LineRow({
             />
             {below && (
               <span
-                className="inline-flex flex-none items-center gap-0.5 rounded bg-destructive px-1 text-[10px] leading-4 font-semibold text-white"
+                className="flex-none rounded bg-destructive px-1 text-[10px] leading-4 font-semibold text-white"
                 title={`売価が原価を1${l.unit}あたり${yen(l.unitCost! - l.unitPrice!)}円下回っています`}
               >
-                <TriangleAlert className="size-2.5" />
                 原価割れ
               </span>
             )}
             {over && (
               <span
-                className="inline-flex flex-none items-center gap-0.5 rounded border border-warn-border bg-warn-soft px-1 text-[10px] leading-[14px] font-semibold text-warn"
+                className="flex-none px-1 text-[10px] leading-4 font-semibold text-warn"
                 title={`過去最高単価 ${yen(pastMaxOf(l)!)}円を超えています。申請には例外承認の理由が必要です`}
               >
-                <TrendingUp className="size-2.5" />
                 過去最高超
               </span>
             )}

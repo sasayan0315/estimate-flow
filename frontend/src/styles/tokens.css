@@ -10,7 +10,7 @@
  *   shadcn/ui の部品まで大きさが変わるため。使うときは text-(length:--text-body) と書く。
  */
 
-/* 1層目 キャンバス／2層目 白いカード／3層目 青みのAIパネル */
+/* 1層目 キャンバス／2層目 白いカード */
 :root {
   --background: #e8edf4;
   --foreground: #152033;
@@ -22,6 +22,7 @@
   --muted: #f1f5f9;
   --muted-foreground: #526077;
   --accent: #eaf3fd;
+  --accent-border: #93c5fd; /* 推しボタン（Tier 2）の枠 */
   --destructive: #c62828;
   --border: #cbd5e1;
   --line: #e2e8f0;
@@ -42,10 +43,9 @@
   --selected: #cfe3fb;
   --selected-foreground: #003e7e;
   /* 右側の補助パネル（AI・承認） */
-  --assist: #f6f9ff;
-  --assist-head: #e3ecfb;
-  --assist-border: #b4c8e8;
-  --assist-line: #d5e0f0;
+  --assist: #fff;
+  --assist-border: #cbd5e1;
+  --assist-line: #e2e8f0;
   --radius: 8px;
   color-scheme: light;
 }

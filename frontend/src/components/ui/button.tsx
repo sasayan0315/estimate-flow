@@ -8,9 +8,12 @@ const buttonVariants = cva(
   "group/button inline-flex shrink-0 cursor-pointer items-center justify-center rounded-(--radius-control) border border-transparent text-(length:--text-data) font-medium whitespace-nowrap transition-[background-color,border-color,color,box-shadow,transform] duration-150 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
+      // 使い分けは docs/architecture.md の「ボタンの3段階」。default が Tier 1、recommended が Tier 2、outline が Tier 3
       variant: {
         default:
           "border-primary-strong bg-primary font-semibold text-primary-foreground shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] hover:bg-primary-strong",
+        recommended:
+          "border-accent-border bg-accent font-semibold text-primary-strong shadow-btn hover:border-primary hover:bg-selected",
         outline:
           "border-input bg-card shadow-btn hover:border-primary hover:bg-accent hover:text-primary-strong aria-expanded:border-primary aria-expanded:bg-accent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-muted",

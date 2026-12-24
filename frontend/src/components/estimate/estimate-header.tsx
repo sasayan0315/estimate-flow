@@ -90,11 +90,7 @@ export function EstimateHeader({
           <EstimateStatusBadge status={saved.status} />
         ) : (
           <Select value={draft.status} onValueChange={(v) => onChange({ status: v as Status })}>
-            <SelectTrigger
-              asUnstyled
-              aria-label="ステータス"
-              className="inline-flex items-center gap-1 rounded-full pr-1 hover:bg-slate-100"
-            >
+            <SelectTrigger asUnstyled aria-label="ステータス" className="field">
               <EstimateStatusBadge status={draft.status} />
             </SelectTrigger>
             <SelectContent position="popper" className="min-w-52">
@@ -163,7 +159,9 @@ export function EstimateHeader({
         </Labeled>
         <span className="ml-auto text-(length:--text-note) whitespace-nowrap text-muted-foreground">
           {dirty ? (
-            <span className="font-semibold text-warn">未保存の変更あり</span>
+            <span data-testid="dirty-badge" className="font-semibold text-warn">
+              未保存の変更あり
+            </span>
           ) : (
             `保存済み ${showDateTime(saved.updatedAt)}`
           )}

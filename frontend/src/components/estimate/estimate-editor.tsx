@@ -34,7 +34,7 @@ import {
   validateHeader,
   validateLine,
 } from "@/lib/estimate";
-import { pct, yen } from "@/lib/format";
+import { yen } from "@/lib/format";
 import { invalidateMasters } from "@/lib/masters";
 import type { Estimate, FieldError, Line, Violation } from "@/lib/types";
 
@@ -228,10 +228,7 @@ export function EstimateEditor({
     setSaving(true);
     const res = await persist();
     setSaving(false);
-    if (res)
-      toast.success("保存しました", {
-        description: `見積金額 ¥${yen(res.totals.subtotal)}・粗利率 ${pct(res.totals.margin)}`,
-      });
+    if (res) toast.success("保存しました");
     return res !== null;
   }
 
@@ -433,16 +430,9 @@ export function EstimateEditor({
                     入力エラー {clientErrors.length}件
                   </button>
                 )}
-                {locked ? (
-                  <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>
-                ) : (
-                  <span className="ml-auto hidden items-center gap-1.5 text-(length:--text-note) xl:flex">
-                    <i className="h-[13px] w-[22px] rounded-[3px] border border-slate-400 bg-white shadow-[inset_0_1px_2px_rgb(15_23_42/.1)]" />
-                    枠のある欄は入力、枠のない数字は自動計算
-                  </span>
-                )}
+                {locked && <span className="ml-auto">{STATUS_LABEL[saved.status]}のため編集できません</span>}
                 {!locked && (
-                  <div className="max-xl:ml-auto">
+                  <div className="ml-auto">
                     <ProductPicker
                       look="toolbar"
                       masters={masters}
@@ -468,7 +458,7 @@ export function EstimateEditor({
               actions={actions}
               onAdd={addLine}
             />
-            <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t-2 bg-muted px-(--space-card-x) py-(--space-section-y) text-(length:--text-body) text-muted-foreground">
+            <div className="flex flex-none flex-wrap items-baseline justify-end gap-x-5 border-t px-(--space-card-x) py-(--space-section-y) text-(length:--text-body) text-muted-foreground">
               <span>
                 小計<span className="ml-1.5 text-(length:--text-heading) text-foreground">{yen(totals.subtotal)}</span>
               </span>

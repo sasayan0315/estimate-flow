@@ -1,25 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  ChevronRight,
-  CircleCheck,
-  ClipboardList,
-  FileText,
-  MessageSquareText,
-  SendHorizontal,
-  Sparkles,
-  TrendingUp,
-  TriangleAlert,
-  Undo2,
-} from "lucide-react";
+import { ArrowRight, ChevronRight, SendHorizontal, TriangleAlert, Undo2 } from "lucide-react";
 import { EvidencePane } from "@/components/estimate/evidence-pane";
 import { SidePanel, type SideTab } from "@/components/estimate/side-panel";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import { pct, yen } from "@/lib/format";
 import type { AIAction, AIChange, Estimate, Line, Totals } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 export type ChatMessage =
   | { id: number; role: "user"; text: string }
@@ -42,9 +30,9 @@ export interface AIRequest {
 }
 
 const READ_PDF: AIRequest = { action: "extract_pdf", label: "サンプルPDF資料を読み込んで見積作成" };
-const QUICK: (AIRequest & { icon: typeof FileText; tour?: string })[] = [
-  { action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3, icon: TrendingUp, tour: "margin" },
-  { action: "propose_prices", label: "過去の類似案件から単価を提案", icon: ClipboardList },
+const QUICK: (AIRequest & { tour?: string })[] = [
+  { action: "adjust_margin", label: "粗利率30%へ自動調整", targetMargin: 0.3, tour: "margin" },
+  { action: "propose_prices", label: "過去の類似案件から単価を提案" },
 ];
 
 export function AIPanel({
@@ -93,49 +81,29 @@ export function AIPanel({
   return (
     <SidePanel
       label="AI見積アシスタント"
-      title="AIアシスタント"
-      icon={Sparkles}
-      iconClass="bg-ai"
-      status={
-        <span className={cn("flex items-center gap-1.5", busy ? "text-ai" : "text-good")}>
-          <span className={cn("size-[7px] rounded-full bg-current", busy && "animate-pulse")} />
-          {busy ? "処理中" : "待機中"}
-        </span>
-      }
       className="max-lg:h-[600px]"
       tab={tab}
       onTab={onTab}
-      main={{ label: "AIチャット", icon: MessageSquareText }}
+      main="AIチャット"
       evidenceCount={estimate.similarCases.length}
     >
       <TabsContent value="main" className="flex min-h-0 flex-col">
-        <div data-tour="extract" className="flex-none border-b border-assist-line px-3.5 py-2.5">
+        <div data-tour="extract" className="flex-none px-3.5 pt-3">
           {pdfLines > 0 ? (
-            <div className="flex items-center gap-2 rounded-md border border-good-border bg-good-soft px-2.5 py-1.5 text-(length:--text-note)">
-              <CircleCheck className="size-4 flex-none text-good" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold" title={estimate.specDocument}>
-                  {estimate.specDocument}
-                </span>
-                <span className="text-good">読み込み済み・{pdfLines}行を明細に追加</span>
-              </span>
-            </div>
+            <p className="text-(length:--text-note) wrap-anywhere text-muted-foreground">
+              {estimate.specDocument}　読み込み済み・{pdfLines}行を明細に追加
+            </p>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="recommended"
               disabled={!!busy}
               onClick={() => onRequest(READ_PDF)}
-              className="group flex w-full items-center gap-2.5 rounded-lg border border-primary-strong bg-primary px-3 py-2 text-left text-white shadow-[inset_0_-2px_0_rgb(0_0_0/.18),0_1px_3px_rgb(0_60_130/.35)] transition hover:bg-primary-strong active:scale-[0.98] disabled:pointer-events-none disabled:border-input disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
+              title={estimate.specDocument}
+              className="w-full"
             >
-              <FileText className="size-5 flex-none" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-(length:--text-data) leading-snug font-bold">{READ_PDF.label}</span>
-                <span className="block truncate text-(length:--text-caption) opacity-90">
-                  PDF資料から明細を作成します（{estimate.specDocument}）
-                </span>
-              </span>
-              <ChevronRight className="size-4 flex-none transition-transform group-hover:translate-x-0.5" />
-            </button>
+              {READ_PDF.label}
+              <ArrowRight className="transition-transform motion-safe:group-hover/button:translate-x-0.5" />
+            </Button>
           )}
         </div>
         <div
@@ -148,7 +116,7 @@ export function AIPanel({
             m.role === "user" ? (
               <div
                 key={m.id}
-                className="max-w-[88%] flex-none self-end rounded-lg rounded-br-xs bg-[#d9e8fb] px-2.5 py-1.5 wrap-anywhere text-[#0d2f5c]"
+                className="max-w-[88%] flex-none self-end rounded-lg bg-secondary px-2.5 py-1.5 wrap-anywhere"
               >
                 {m.text}
               </div>
@@ -157,27 +125,18 @@ export function AIPanel({
             ),
           )}
           {busy && (
-            <div className="flex flex-none items-center gap-2 text-muted-foreground">
-              <span className="size-3 animate-spin rounded-full border-2 border-[#cdd3f2] border-t-ai" />
+            <div data-testid="ai-busy" className="flex flex-none items-center gap-2 text-muted-foreground">
+              <span className="size-3 animate-spin rounded-full border-2 border-slate-300 border-t-primary" />
               {busy}
             </div>
           )}
         </div>
-        <div className="flex-none border-t border-assist-line bg-[#edf3fd] px-3.5 pt-(--space-section-y) pb-3">
+        <div className="flex-none border-t border-assist-line px-3.5 pt-(--space-section-y) pb-3">
           <div className="grid gap-1.5">
-            {QUICK.map(({ icon: Icon, tour, ...r }) => (
-              <button
-                key={r.action}
-                type="button"
-                data-tour={tour}
-                disabled={!!busy}
-                onClick={() => onRequest(r)}
-                className="group flex h-(--control-height) items-center gap-2 rounded-(--radius-control) border border-input bg-card px-2.5 text-left text-(length:--text-body) font-semibold shadow-btn transition hover:-translate-y-px hover:border-primary hover:bg-accent hover:shadow-md active:translate-y-0 active:scale-[0.98] active:shadow-none disabled:pointer-events-none disabled:bg-muted disabled:text-slate-500 disabled:shadow-none"
-              >
-                <Icon className="size-3.5 text-primary" />
-                <span className="flex-1 truncate">{r.label}</span>
-                <ChevronRight className="size-3 text-slate-500 group-hover:text-primary" />
-              </button>
+            {QUICK.map(({ tour, ...r }) => (
+              <Button key={r.action} variant="outline" data-tour={tour} disabled={!!busy} onClick={() => onRequest(r)}>
+                {r.label}
+              </Button>
             ))}
           </div>
           <form
@@ -198,7 +157,7 @@ export function AIPanel({
               type="submit"
               disabled={!!busy || !text.trim()}
               aria-label="送信"
-              className="m-[3px] grid w-8 place-items-center rounded bg-primary text-white transition hover:bg-primary-strong active:scale-95 disabled:bg-slate-300"
+              className="m-[3px] grid w-8 place-items-center rounded bg-secondary text-primary-strong transition hover:bg-selected active:scale-95 disabled:text-slate-400"
             >
               <SendHorizontal className="size-3.5" />
             </button>
@@ -231,17 +190,17 @@ function AIMessage({
   const shown = all ? changes : changes.slice(0, VISIBLE);
   const showTotal = m.state && m.before && m.after;
   return (
-    <div className="flex-none rounded-lg rounded-tl-xs border border-assist-line bg-card px-2.5 py-2 shadow-card">
+    <div className="flex-none">
       <p>{m.text}</p>
       {shown.length > 0 && (
-        <div className="my-1.5 overflow-hidden rounded-md border text-(length:--text-note)">
+        <div className="my-1.5 border-y border-line text-(length:--text-note)">
           {shown.map((c) => (
             <button
               key={c.lineId}
               type="button"
               onClick={() => onEvidence(c.lineId)}
               title="根拠を見る"
-              className="flex w-full items-center gap-2 border-b border-line px-2 py-1 text-left leading-normal last:border-b-0 hover:bg-accent focus-visible:-outline-offset-2"
+              className="flex w-full items-center gap-2 border-b border-line px-1 py-1.5 text-left leading-normal last:border-b-0 hover:bg-accent focus-visible:-outline-offset-2"
             >
               {c.type === "info" ? (
                 <span className="min-w-0 flex-1">
@@ -261,7 +220,7 @@ function AIMessage({
                   )}
                   <span className="flex-none">
                     {c.type === "add" ? (
-                      <span className="font-semibold text-ai">＋{yen(c.amountDelta)}</span>
+                      <span className="font-semibold">＋{yen(c.amountDelta)}</span>
                     ) : (
                       <>
                         <span className="text-muted-foreground">{c.before === null ? "未入力" : yen(c.before)} → </span>

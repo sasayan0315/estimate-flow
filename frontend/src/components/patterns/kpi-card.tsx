@@ -14,11 +14,7 @@ export function KpiStrip({
   return (
     <section
       aria-label={label}
-      className={cn(
-        "panel mx-(--space-page) mt-(--space-gap) grid flex-none grid-cols-2 lg:grid-cols-4",
-        "max-lg:[&>*:nth-child(even)]:border-l max-lg:[&>*:nth-child(n+3)]:border-t lg:[&>*+*]:border-l",
-        className,
-      )}
+      className={cn("panel mx-(--space-page) mt-(--space-gap) grid flex-none grid-cols-2 lg:grid-cols-4", className)}
     >
       {children}
     </section>
@@ -45,7 +41,7 @@ export function KpiCard({
 }) {
   return (
     <div className="min-w-0 px-(--space-card-x) py-(--space-kpi-y)" {...props}>
-      <div className="flex flex-wrap justify-between gap-x-2 text-(length:--text-note) text-muted-foreground">
+      <div className="flex flex-wrap gap-x-3 text-(length:--text-note) text-muted-foreground">
         <span>{label}</span>
         {note && <span>{note}</span>}
       </div>

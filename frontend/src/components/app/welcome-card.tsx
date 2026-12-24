@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Compass, Plus, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { newEstimateStore, startTour } from "@/lib/app-state";
 import { createStore } from "@/lib/store";
@@ -10,6 +10,8 @@ import { createStore } from "@/lib/store";
 const VISITED = "estimateflow:visited";
 const FIRST_SESSION = "estimateflow:first-session";
 const visible = createStore(false);
+/** ガイドのボタンの合図。初回に一度だけ動かし、別の画面でこのカードが出ても繰り返さない。 */
+const hintStore = createStore(false);
 
 /** 初回訪問（同じタブで見ている間）だけ true。閉じたら以後は出さない。 */
 function isFirstVisit() {
@@ -17,6 +19,7 @@ function isFirstVisit() {
     if (!localStorage.getItem(VISITED)) {
       localStorage.setItem(VISITED, "1");
       sessionStorage.setItem(FIRST_SESSION, "1");
+      hintStore.set(true);
     }
     return sessionStorage.getItem(FIRST_SESSION) === "1";
   } catch {
@@ -36,12 +39,13 @@ function dismiss() {
 export function WelcomeCard() {
   const router = useRouter();
   const show = visible.use();
+  const hint = hintStore.use();
   useEffect(() => visible.set(isFirstVisit()), []);
   if (!show) return null;
   return (
     <section
       aria-label="はじめての方へ"
-      className="relative mx-(--space-page) mt-(--space-gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--radius-card) border border-[#9cc3ee] bg-accent py-2.5 pr-11 pl-4 duration-200 fade-in"
+      className="relative mx-(--space-page) mt-(--space-gap) flex flex-none animate-in flex-wrap items-center gap-x-5 gap-y-2.5 rounded-(--radius-card) border bg-card py-2.5 pr-11 pl-4 duration-200 fade-in"
     >
       <div className="min-w-0 flex-1 basis-64">
         <h2 className="text-sm font-bold">はじめての方へ</h2>
@@ -51,13 +55,16 @@ export function WelcomeCard() {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
+          variant="recommended"
+          data-hint={hint || undefined}
+          onAnimationEnd={() => hintStore.set(false)}
           onClick={() => {
             dismiss();
             startTour(router.push);
           }}
         >
-          <Compass />
-          30秒ガイドで体験する（おすすめ）
+          30秒ガイドで体験する
+          <ArrowRight className="transition-transform motion-safe:group-hover/button:translate-x-0.5" />
         </Button>
         <Button
           variant="outline"
@@ -66,7 +73,6 @@ export function WelcomeCard() {
             newEstimateStore.set(true);
           }}
         >
-          <Plus />
           新規見積を作ってみる
         </Button>
       </div>
@@ -74,7 +80,7 @@ export function WelcomeCard() {
         type="button"
         onClick={dismiss}
         aria-label="案内を閉じる"
-        className="absolute top-2 right-2 grid size-7 place-items-center rounded text-slate-600 hover:bg-[#cfe3f8] hover:text-slate-900"
+        className="absolute top-2 right-2 grid size-7 place-items-center rounded text-slate-600 hover:bg-secondary hover:text-slate-900"
       >
         <X className="size-4" />
       </button>

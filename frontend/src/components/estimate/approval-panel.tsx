@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleCheck, Route, Send, Stamp, Undo2 } from "lucide-react";
+import { Check, CircleCheck, Send, Undo2 } from "lucide-react";
 import { EvidencePane } from "@/components/estimate/evidence-pane";
 import { RouteStepper } from "@/components/estimate/route-stepper";
 import { SidePanel, type SideTab } from "@/components/estimate/side-panel";
@@ -46,23 +46,18 @@ export function ApprovalPanel({
   return (
     <SidePanel
       label="承認・提出ルート"
-      title="承認・提出"
-      icon={Stamp}
-      iconClass="bg-primary"
-      status={
-        <span className="text-muted-foreground">
-          {e.route.exception ? "例外ルート（3段階）" : "通常ルート（2段階）"}
-        </span>
-      }
       className="max-lg:min-h-[420px]"
       data-tour="extract margin"
       tab={tab}
       onTab={onTab}
-      main={{ label: "承認・提出ルート", icon: Route }}
+      main="承認・提出ルート"
       evidenceCount={e.similarCases.length}
     >
       <TabsContent value="main" className="flex min-h-0 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+          <p className="mb-2 text-(length:--text-note) text-muted-foreground">
+            {e.route.exception ? "例外ルート（3段階）" : "通常ルート（2段階）"}
+          </p>
           {e.route.exception && (
             <ul className="mb-3 rounded-md border border-warn-border bg-warn-soft px-2.5 py-1.5 text-(length:--text-body) text-warn">
               {e.approval.violations.map((v) => (

@@ -11,7 +11,6 @@ import { SearchBox } from "@/components/form/search-box";
 import { ListConditions } from "@/components/list/list-conditions";
 import { ListPager } from "@/components/list/list-pager";
 import { FailureNotice } from "@/components/patterns/failure-notice";
-import { MarginBar } from "@/components/patterns/margin-bar";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/patterns/page-state";
 import { Button } from "@/components/ui/button";
@@ -94,10 +93,10 @@ export function EstimateListView() {
               type="button"
               aria-pressed={status === s}
               onClick={() => updateFilter({ status: s })}
-              className="group flex h-(--control-height) items-center gap-1.5 rounded-full border border-[#94a3b8] bg-card pr-1.5 pl-3 text-(length:--text-data) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong active:scale-[0.98] aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:font-bold aria-pressed:text-selected-foreground aria-pressed:ring-1 aria-pressed:ring-primary"
+              className="group flex h-(--control-height) items-center gap-1.5 rounded-(--radius-control) border border-input bg-card px-2.5 text-(length:--text-data) whitespace-nowrap text-slate-700 shadow-btn transition hover:border-primary hover:bg-accent hover:text-primary-strong active:scale-[0.98] aria-pressed:border-primary aria-pressed:bg-selected aria-pressed:font-bold aria-pressed:text-selected-foreground"
             >
               {s ? STATUS_LABEL[s] : "すべて"}
-              <small className="min-w-5 rounded-full bg-slate-200 px-1.5 text-center text-(length:--text-caption) leading-[18px] font-semibold text-slate-700 group-aria-pressed:bg-primary group-aria-pressed:text-white">
+              <small className="text-(length:--text-caption) font-normal text-muted-foreground group-aria-pressed:text-inherit">
                 {data?.statusCounts[s || "all"] ?? "–"}
               </small>
             </button>
@@ -212,22 +211,15 @@ function Row({ e, onOpen }: { e: EstimateSummary; onOpen: () => void }) {
         {yen(e.subtotal)}
       </td>
       <td className="num hide-sp">
-        <MarginBar margin={m} className="mr-2 h-1 w-11 align-middle max-[1024px]:hidden" />
         <span className={cn(marginTone(m) === "bad" && "font-semibold text-destructive")}>{pct(m)}</span>
       </td>
       <td className="hide-sp max-[1100px]:hidden">
         {e.aiLineCount ? (
-          <span className="bd border-transparent!" data-kind="ai">
-            AI {e.aiLineCount}行
-          </span>
+          <span className="inline-block min-w-12 text-muted-foreground">AI {e.aiLineCount}行</span>
         ) : (
-          <span className="text-muted-foreground">なし</span>
+          <span className="inline-block min-w-12 text-muted-foreground">なし</span>
         )}
-        {e.checkCount > 0 && (
-          <span className="bd ml-1 border-transparent!" data-kind="check">
-            要確認 {e.checkCount}
-          </span>
-        )}
+        {e.checkCount > 0 && <span className="bd">要確認 {e.checkCount}</span>}
       </td>
       <td className="hide-sp max-[1024px]:hidden">{showDateTime(e.updatedAt)}</td>
       <td className="c-status">

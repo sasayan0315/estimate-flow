@@ -27,6 +27,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--primary-strong);
+  --color-accent-border: var(--accent-border);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-line: var(--line);
@@ -48,7 +49,6 @@
   --color-selected-foreground: var(--selected-foreground);
   --color-track: var(--track);
   --color-assist: var(--assist);
-  --color-assist-head: var(--assist-head);
   --color-assist-border: var(--assist-border);
   --color-assist-line: var(--assist-line);
   --shadow-card: 0 1px 3px rgb(15 23 42 / 0.08);

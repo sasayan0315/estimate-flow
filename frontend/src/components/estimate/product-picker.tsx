@@ -17,13 +17,9 @@ const LOOK = {
   inline:
     "ml-2.5 inline-flex h-[21px] items-center gap-0.5 rounded border border-input bg-card px-2 align-middle text-(length:--text-note) font-normal text-primary shadow-btn transition hover:border-primary hover:bg-accent active:scale-[0.98]",
   /** 明細カード右上 */
-  toolbar: cn(
-    buttonVariants({ variant: "outline", size: "sm" }),
-    "border-primary bg-accent font-semibold text-primary-strong hover:bg-primary hover:text-white aria-expanded:bg-primary aria-expanded:text-white",
-  ),
+  toolbar: cn(buttonVariants({ variant: "outline", size: "sm" }), "text-primary-strong"),
   /** 表の最下部いっぱい */
-  bottom:
-    "flex h-10 w-full items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-primary/60 bg-[#f6faff] text-(length:--text-data) font-semibold text-primary-strong transition hover:border-solid hover:border-primary hover:bg-accent active:scale-[0.995]",
+  bottom: cn(buttonVariants({ variant: "outline" }), "w-full text-primary-strong"),
 };
 
 /**

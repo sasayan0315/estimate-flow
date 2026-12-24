@@ -18,7 +18,7 @@
   --col-price: 84px;
   --col-amount: 80px;
   --col-margin: 48px;
-  --col-evidence: 92px;
+  --col-evidence: 72px;
   --col-actions: 68px;
 }
 [data-density="relaxed"] .grid-lines {
@@ -36,7 +36,7 @@
   --col-price: 92px;
   --col-amount: 92px;
   --col-margin: 58px;
-  --col-evidence: 102px;
+  --col-evidence: 84px;
   --col-actions: 78px;
 }
 
@@ -72,7 +72,7 @@
   height: var(--table-head-height);
   padding: 0 6px;
   background: var(--secondary);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 1px solid var(--border);
   color: #43526a;
   font-size: var(--text-note);
   font-weight: 600;
@@ -105,28 +105,20 @@
 .grid-lines tr.ln[data-selected] td {
   background: var(--accent);
 }
-.grid-lines tr.ln[data-selected] td:first-child {
-  box-shadow: inset 2px 0 var(--primary);
-}
 .grid-lines tr.ln[data-below-cost] td {
   background: #fff6f6;
-}
-.grid-lines tr.ln[data-below-cost] td:first-child {
-  box-shadow: inset 3px 0 var(--destructive);
 }
 .grid-lines tr.cat td {
   height: var(--category-row-height);
   background: var(--muted);
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
   font-weight: 600;
 }
-.grid-lines tbody:first-of-type tr.cat td {
-  border-top: 0;
+/* 分類の最後の行は、次の見出しの背景帯が区切りになる */
+.grid-lines tbody tr.ln:last-child td {
+  border-bottom: 0;
 }
 .grid-lines tr.cat td:first-child {
   padding-left: 12px;
-  box-shadow: inset 3px 0 var(--primary);
   white-space: nowrap;
 }
 
@@ -325,7 +317,6 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
     display: flex;
     align-items: center;
     background: var(--muted);
-    border-block: 1px solid var(--border);
   }
   .grid-lines tr.cat td {
     display: flex;
@@ -351,7 +342,6 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
   }
   .grid-lines tr.ln[data-below-cost] {
     background: #fff6f6;
-    box-shadow: inset 3px 0 var(--destructive);
   }
   .grid-lines tr.ln[data-selected] {
     background: var(--accent);
@@ -361,7 +351,6 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
     height: auto;
     padding: 0;
     border: 0;
-    box-shadow: none !important;
   }
   .grid-lines tr.ln td.no {
     display: none;
@@ -414,7 +403,8 @@ tr.ln:hover .cell-text:not(:disabled):not(:focus):not([aria-invalid="true"]) {
     width: 26px;
     height: 30px;
   }
-  .grid-lines .bd {
+  .grid-lines .bd,
+  .grid-lines .source-link {
     height: 26px;
   }
 }

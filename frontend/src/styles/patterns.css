@@ -14,63 +14,40 @@
   box-shadow: var(--shadow-card);
 }
 
-/* ---- 根拠バッジ ---- */
+/* ---- 要対応バッジ。色つきの枠は、人が確認すべきものだけに使う ---- */
 .bd {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
   height: 19px;
   padding: 0 6px;
-  border: 1px solid #a9b6c6;
+  border: 1px solid var(--warn-border);
   border-radius: 4px;
-  background: #fff;
-  color: #566579;
-  font-size: var(--text-caption);
-  white-space: nowrap;
-}
-.bd svg {
-  width: 11px;
-  height: 11px;
-  flex: none;
-}
-.bd[data-kind="ai"] {
-  background: var(--ai-soft);
-  border-color: #a5aee6;
-  color: var(--ai);
-}
-.bd[data-kind="past"] {
-  background: var(--good-soft);
-  border-color: #85c6ae;
-  color: var(--good);
-}
-.bd[data-kind="check"] {
   background: var(--warn-soft);
-  border-color: var(--warn-border);
   color: var(--warn);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  white-space: nowrap;
 }
 button.bd {
   box-shadow: var(--shadow-btn);
-  transition:
-    box-shadow 0.12s,
-    transform 0.12s;
-}
-button.bd .go {
-  width: 10px;
-  height: 10px;
-  margin-right: -2px;
-  opacity: 0.75;
-  transition: transform 0.12s;
 }
 button.bd:hover {
   border-color: currentColor;
-  box-shadow: 0 0 0 1px currentColor;
 }
-button.bd:hover .go {
-  opacity: 1;
-  transform: translate(1px, -1px);
+
+/* 通常の根拠。押せることは下線で示し、色は付けない */
+.source-link {
+  height: 19px;
+  color: #566579;
+  font-size: var(--text-caption);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: #a9b6c6;
+  text-underline-offset: 3px;
 }
-button.bd:active {
-  transform: scale(0.96);
+.source-link:hover {
+  color: var(--primary-strong);
+  text-decoration-color: currentColor;
 }
 
 /* ---- 一覧 ---- */
@@ -87,7 +64,7 @@ button.bd:active {
   height: var(--table-head-height);
   padding: 0 10px;
   background: var(--secondary);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 1px solid var(--border);
   color: #43526a;
   font-size: var(--text-note);
   font-weight: 600;
@@ -183,6 +160,21 @@ button.bd:active {
 }
 [data-spot] {
   animation: spot 1.8s ease-out;
+}
+
+/* ---- 推しボタンの初回だけの合図。枠の外側が一度だけ淡く広がって消える ---- */
+@keyframes hint-once {
+  0% {
+    box-shadow: 0 0 0 0 rgb(147 197 253 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 7px rgb(147 197 253 / 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-hint] {
+    animation: hint-once 1.2s ease-out 0.6s 1;
+  }
 }
 
 /* ---- 見出し部・ダイアログの入力欄（Combobox・日付・Select共通） ---- */
